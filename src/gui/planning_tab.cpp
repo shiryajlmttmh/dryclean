@@ -78,7 +78,10 @@ void connect_disclosure(QToolButton* toggle, QWidget* contents) {
     });
 }
 
-QVBoxLayout* add_card(QVBoxLayout* panel, const QString& title, const QString& summary, bool expanded = false) {
+enum class CardSummaryPosition { BeforeBody, AfterBody };
+
+QVBoxLayout* add_card(QVBoxLayout* panel, const QString& title, const QString& summary,
+                      CardSummaryPosition summary_position = CardSummaryPosition::BeforeBody, bool expanded = false) {
     auto* frame = new QFrame(panel->parentWidget());
     frame->setFrameShape(QFrame::StyledPanel);
     auto* layout = new QVBoxLayout(frame);
@@ -88,11 +91,12 @@ QVBoxLayout* add_card(QVBoxLayout* panel, const QString& title, const QString& s
     font.setBold(true);
     toggle->setFont(font);
     layout->addWidget(toggle, 0, Qt::AlignLeft);
-    add_text(layout, summary);
+    if (summary_position == CardSummaryPosition::BeforeBody) add_text(layout, summary);
     auto* contents = new QWidget(frame);
     auto* body = new QVBoxLayout(contents);
     body->setContentsMargins(kCardBodyIndent, kCardBodyTopMargin, 0, 0);
     layout->addWidget(contents);
+    if (summary_position == CardSummaryPosition::AfterBody) add_text(layout, summary);
     connect_disclosure(toggle, contents);
     toggle->setChecked(expanded);
     panel->insertWidget(panel->count() - 1, frame);
@@ -215,7 +219,7 @@ void PlanningTab::show_queue(const std::vector<PlanItem>& candidates, const Plan
                                    : QStringLiteral("Ожидают: %1").arg(waiting);
         auto* body = add_card(queue_cards_, QStringLiteral("Заказ №%1").arg(order_id),
                              QStringLiteral("Срок %1 · %2").arg(qt_convert::format_time(deadline), count),
-                             preview || !unplaced.empty());
+                             CardSummaryPosition::AfterBody, preview || !unplaced.empty());
         for (const PlanItem* candidate : members) {
             const auto reason = unplaced.find(candidate->item_id);
             if (preview && reason == unplaced.end()) continue;
