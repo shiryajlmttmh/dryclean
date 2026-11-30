@@ -55,6 +55,9 @@ constexpr auto kFreeTimeColor = "#86cfa5";
 constexpr auto kCompletedBatchColor = "#5d9bd3";
 constexpr auto kRunningBatchColor = "#ab8be3";
 constexpr auto kScheduledBatchColor = "#efad55";
+constexpr int kLegendSwatchSize = 10;
+constexpr int kLegendSwatchTopInset = 4;
+constexpr int kLegendGap = 4;
 constexpr int kMaintenanceIconSize = 16;
 constexpr QLineF kWrenchHandle{3, 13, 9, 7};
 constexpr QPointF kWrenchJawBottom{9, 7};
@@ -345,10 +348,31 @@ void MachinesTab::show_history(Id id) {
     layout->addWidget(day_hint);
     auto* view = new MachineTimeline(shop_, forecast_, id, dialog);
     layout->addWidget(view);
-    auto* legend = new QLabel(QStringLiteral(
-        "Зелёный - без партий · синий - завершена · фиолетовый - запущена · оранжевый - ожидает запуска"), dialog);
-    legend->setWordWrap(true);
-    layout->addWidget(legend);
+    constexpr std::array legend_entries{
+        std::pair{kFreeTimeColor, "без партий"}, std::pair{kCompletedBatchColor, "завершена"},
+        std::pair{kRunningBatchColor, "запущена"}, std::pair{kScheduledBatchColor, "ожидает запуска"}};
+    auto* legend = new QHBoxLayout;
+    legend->setSpacing(kLegendGap);
+    const auto scale = dialog->devicePixelRatioF();
+    const auto swatch_size = qRound(kLegendSwatchSize * scale);
+    for (const auto& [color, text] : legend_entries) {
+        if (legend->count() > 0) {
+            legend->addWidget(new QLabel(QStringLiteral("·"), dialog), 0, Qt::AlignVCenter);
+        }
+        auto* entry = new QHBoxLayout;
+        entry->setSpacing(kLegendGap);
+        QPixmap pixmap(swatch_size, swatch_size);
+        pixmap.setDevicePixelRatio(scale);
+        pixmap.fill(QColor(color));
+        auto* swatch = new QLabel(dialog);
+        swatch->setContentsMargins(0, kLegendSwatchTopInset, 0, 0);
+        swatch->setPixmap(pixmap);
+        entry->addWidget(swatch, 0, Qt::AlignVCenter);
+        entry->addWidget(new QLabel(QStringLiteral("- %1").arg(QString::fromUtf8(text)), dialog), 0, Qt::AlignVCenter);
+        legend->addLayout(entry);
+    }
+    legend->addStretch();
+    layout->addLayout(legend);
 
     const auto date = std::make_shared<QDate>(QDate::currentDate());
     const auto update_period = [=] {
