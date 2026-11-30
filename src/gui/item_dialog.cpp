@@ -390,7 +390,9 @@ void ItemDialog::refresh_stages() {
             name += QStringLiteral(" - недоступна");
         }
         set_cell(stages_table_, row, StageService, name);
-        if (!blocked.isEmpty()) stages_table_->item(row, StageService)->setToolTip(blocked);
+        if (!blocked.isEmpty()) {
+            stages_table_->item(row, StageService)->setToolTip(name + QStringLiteral("\n") + blocked);
+        }
 
         auto* actions = make_row_actions(stages_table_, row, id);
         const bool only_stage = stages_.size() == 1;

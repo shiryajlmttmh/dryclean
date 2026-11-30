@@ -9,7 +9,6 @@
 #include <QPainter>
 #include <QStyle>
 #include <QStyleOptionHeader>
-#include <QStyleOptionViewItem>
 #include <QTimer>
 #include <QToolButton>
 #include <algorithm>
@@ -21,11 +20,7 @@ namespace {
 
 constexpr int kBaseRowRole = Qt::UserRole + 1;
 constexpr int kSortValueRole = Qt::UserRole + 2;
-constexpr int kCompactMinCharacters = 4;
-constexpr int kCompactMaxCharacters = 27;
-constexpr int kTextMinCharacters = 13;
 constexpr int kTextMaxCharacters = 34;
-constexpr int kWideTextMinCharacters = 17;
 constexpr int kWideTextMaxCharacters = 48;
 constexpr int kMeasureAllRows = -1;
 constexpr int kEditIconSize = 16;
@@ -44,19 +39,6 @@ constexpr int kActionHorizontalMargin = 3;
 constexpr int kActionVerticalMargin = 1;
 constexpr int kActionSpacing = 4;
 constexpr auto kRecordIdProperty = "recordId";
-
-struct ColumnLimits {
-    int minimum;
-    int maximum;
-};
-
-ColumnLimits character_limits(ColumnKind kind) {
-    switch (kind) {
-        case ColumnKind::Compact: return {kCompactMinCharacters, kCompactMaxCharacters};
-        case ColumnKind::WideText: return {kWideTextMinCharacters, kWideTextMaxCharacters};
-        default: return {kTextMinCharacters, kTextMaxCharacters};
-    }
-}
 
 class TableHeader : public QHeaderView {
 public:
@@ -205,42 +187,20 @@ void TableWidget::set_text_columns(std::initializer_list<int> columns, ColumnKin
     measure_columns();
 }
 
-void TableWidget::reserve_column_text(int column, const QStringList& samples) {
-    columns_.at(column).samples = samples;
-    measure_columns();
-}
-
 void TableWidget::measure_columns() {
     auto* header = horizontalHeader();
-    const auto metrics = fontMetrics();
-    const int char_width = metrics.averageCharWidth();
-    QStyleOptionViewItem option;
-    initViewItemOption(&option);
-    option.features = QStyleOptionViewItem::HasDisplay;
-    const auto cell_width = [this, &option](const QString& sample) {
-        option.text = sample;
-        return style()->sizeFromContents(QStyle::CT_ItemViewItem, &option, {}, this).width() +
-               (showGrid() ? kGridLineWidth : 0);
-    };
-
+    const int char_width = fontMetrics().averageCharWidth();
     for (int column = 0; column < columnCount(); ++column) {
         if (isColumnHidden(column)) continue;
         auto& widths = columns_[column];
         const int heading = header->sectionSizeHint(column);
-        const int contents = sizeHintForColumn(column);
-        if (column == actions_column_) {
-            widths.minimum = widths.preferred = widths.maximum = std::max(heading, contents);
-            continue;
+        widths.preferred = std::max(heading, sizeHintForColumn(column));
+        widths.minimum = column == actions_column_ ? widths.preferred : heading;
+        widths.stretch_limit = widths.preferred;
+        if (widths.kind != ColumnKind::Compact) {
+            const int characters = widths.kind == ColumnKind::WideText ? kWideTextMaxCharacters : kTextMaxCharacters;
+            widths.stretch_limit = std::max(widths.preferred, characters * char_width);
         }
-
-        const auto limits = character_limits(widths.kind);
-        int minimum = std::max(heading, limits.minimum * char_width);
-        for (const auto& sample : widths.samples) minimum = std::max(minimum, cell_width(sample));
-        const int maximum = std::max(minimum, limits.maximum * char_width);
-        const int preferred = std::clamp(contents, minimum, maximum);
-        widths.preferred = preferred;
-        widths.minimum = widths.kind == ColumnKind::Compact ? preferred : minimum;
-        widths.maximum = widths.kind == ColumnKind::Compact ? preferred : maximum;
     }
     layout_columns();
 }
@@ -251,30 +211,35 @@ void TableWidget::layout_columns() {
     int room = viewport()->width();
     for (int column = 0; column < columnCount(); ++column) {
         if (isColumnHidden(column)) continue;
-        widths[column] = columns_[column].preferred;
+        widths[column] = columns_[column].minimum;
         room -= widths[column];
     }
 
-    const bool grow = room >= 0;
-    int remaining = grow ? room : -room;
-    const auto capacity = [&](int column) {
-        if (isColumnHidden(column)) return 0;
-        return grow ? columns_[column].maximum - widths[column] : widths[column] - columns_[column].minimum;
-    };
-    while (remaining > 0) {
-        int adjustable = 0;
-        for (int column = 0; column < columnCount(); ++column) {
-            if (capacity(column) > 0) ++adjustable;
-        }
-        if (adjustable == 0) break;
+    const auto distribute = [&](auto limit) {
+        const auto capacity = [&](int column) {
+            if (isColumnHidden(column)) return 0;
+            return std::max(0, limit(columns_[column]) - widths[column]);
+        };
+        while (room > 0) {
+            int adjustable = 0;
+            for (int column = 0; column < columnCount(); ++column) {
+                if (capacity(column) > 0) ++adjustable;
+            }
+            if (adjustable == 0) break;
 
-        const int share = std::max(1, remaining / adjustable);
-        for (int column = 0; column < columnCount() && remaining > 0; ++column) {
-            const int amount = std::min({share, remaining, capacity(column)});
-            widths[column] += grow ? amount : -amount;
-            remaining -= amount;
+            const int share = std::max(1, room / adjustable);
+            for (int column = 0; column < columnCount() && room > 0; ++column) {
+                const int amount = std::min({share, room, capacity(column)});
+                widths[column] += amount;
+                room -= amount;
+            }
         }
-    }
+    };
+    distribute([](const ColumnMetrics& widths) {
+        return widths.kind == ColumnKind::Compact ? widths.preferred : widths.minimum;
+    });
+    distribute([](const ColumnMetrics& widths) { return widths.preferred; });
+    distribute([](const ColumnMetrics& widths) { return widths.stretch_limit; });
 
     for (int column = 0; column < columnCount(); ++column) {
         if (widths[column] > 0 && widths[column] != columnWidth(column)) {

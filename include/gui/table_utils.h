@@ -38,7 +38,6 @@ public:
     void reset_sort();
     void set_empty_text(const QString& text);
     void set_text_columns(std::initializer_list<int> columns, ColumnKind kind = ColumnKind::Text);
-    void reserve_column_text(int column, const QStringList& samples);
     int actions_column() const noexcept;
 
 protected:
@@ -55,10 +54,9 @@ private:
 
     struct ColumnMetrics {
         ColumnKind kind = ColumnKind::Compact;
-        QStringList samples;
         int minimum = 0;
         int preferred = 0;
-        int maximum = 0;
+        int stretch_limit = 0;
     };
 
     struct FocusedAction {

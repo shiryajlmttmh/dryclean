@@ -18,8 +18,6 @@
 namespace {
 
 constexpr int kWeightDecimals = 2;
-constexpr auto kTimestampWidthSample = "88.88.8888 88:88";
-constexpr auto kCountdownWidthSample = std::chrono::hours(88) + std::chrono::minutes(58);
 enum BatchFilter { Unfinished, Completed, AllBatches };
 constexpr int kAllStages = -1;
 
@@ -79,7 +77,7 @@ void set_batch_time(TableWidget* table, int row, int column, TimePoint time, con
     const auto displayed = countdown.isEmpty() ? moment : batch_time_with_countdown(moment, countdown);
     set_sortable_cell(table, row, column, displayed, time_sort_value(time));
     table->item(row, column)->setToolTip(QStringLiteral("%1: %2\nПо плану: %3")
-        .arg(kind, moment, format_batch_time(planned, current_year)));
+        .arg(kind, displayed, format_batch_time(planned, current_year)));
 }
 
 }
@@ -98,14 +96,8 @@ BatchesTab::BatchesTab(DryCleaningShop& shop, Id employee_id, const ShopForecast
         stage_filter_->addItem(qt_convert::text(display_name(stage)), static_cast<int>(stage));
     }
     table_ = new TableWidget(make_headers(kBatchHeaders), this, true);
-    table_->set_text_columns({BatchMachine, BatchService, BatchItems});
-    const auto timestamp_sample = QString::fromLatin1(kTimestampWidthSample);
-    table_->reserve_column_text(BatchStart, {earliest_batch_time(timestamp_sample)});
-    table_->reserve_column_text(BatchEnd, {
-        batch_time_with_countdown(timestamp_sample, format_countdown(kCountdownWidthSample)),
-        batch_time_with_countdown(timestamp_sample, format_countdown(std::chrono::seconds(1)))
-    });
-    table_->reserve_column_text(BatchStatusName, {qt_convert::text(display_name(BatchStatus::AwaitingConfirmation))});
+    table_->set_text_columns({BatchMachine});
+    table_->set_text_columns({BatchItems}, ColumnKind::WideText);
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(filter_tabs_);
     layout->addWidget(stage_filter_, 0, Qt::AlignLeft);

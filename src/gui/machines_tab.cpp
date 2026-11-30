@@ -439,7 +439,8 @@ void MachinesTab::show_history(Id id) {
                              projection.lower_bound), time_sort_value(end));
             set_cell(table, row, HistoryStatus, qt_convert::text(display_name(projection.status)));
             set_time_cell(table, row, HistoryCompleted, batch->completed_at());
-            table->item(row, HistoryStart)->setToolTip(batch_tooltip(*batch, projection));
+            auto* start = table->item(row, HistoryStart);
+            start->setToolTip(start->text() + QStringLiteral("\n") + batch_tooltip(*batch, projection));
             ++row;
         }
         table->finish_rows();
@@ -478,7 +479,8 @@ void MachinesTab::fill(TableWidget* table) {
         set_sortable_cell(table, row, MachineFreeAt, availability,
                           time_sort_value(projection.reserved ? std::optional(projection.available_at) : std::nullopt));
         if (projection.awaiting_confirmation) {
-            table->item(row, MachineFreeAt)->setToolTip(QStringLiteral("Занята до подтверждения завершения партии."));
+            table->item(row, MachineFreeAt)->setToolTip(
+                availability + QStringLiteral("\nЗанята до подтверждения завершения партии."));
         }
         set_sortable_cell(table, row, MachineMaintenance,
                           QString::number(machine.maintenance_remaining(), 'f', kMaintenanceDecimals),

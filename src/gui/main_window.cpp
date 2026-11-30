@@ -195,7 +195,6 @@ QWidget* MainWindow::build_orders_tab() {
     orders_table_ = new TableWidget(make_headers(kOrderHeaders), page, true);
     orders_table_->set_text_columns({OrderClient, OrderReady});
     orders_table_->set_text_columns({OrderService}, ColumnKind::WideText);
-    orders_table_->reserve_column_text(OrderDeadlineState, {kReadyLateText});
     layout->addWidget(orders_table_);
 
     connect(order_filters_, &QButtonGroup::idToggled, this, [this](int, bool checked) {
@@ -370,8 +369,9 @@ void MainWindow::fill_order_actions(int row, const Order& order, TimePoint now) 
         }
         add_row_action(actions, QStringLiteral("Выдать клиенту"), [this, id] { issue_order(id); }, unavailable);
     } else if (order.status() == OrderStatus::Accepted) {
-        orders_table_->item(row, OrderStatusName)->setToolTip(
-            QStringLiteral("Заказ перейдёт в обработку после подтверждения плана для его изделий."));
+        auto* status = orders_table_->item(row, OrderStatusName);
+        status->setToolTip(QStringLiteral("%1\nЗаказ перейдёт в обработку после подтверждения плана для его изделий.")
+                           .arg(status->text()));
         QString unavailable;
         if (!has_permission(shop_, employee_id_, Permission::AcceptOrders)) {
             unavailable = QStringLiteral("Для удаления заказов нужны права приёмщика.");
@@ -409,6 +409,7 @@ void MainWindow::show_order_history(Id id) {
         set_cell(table, row, HistoryEmployee, qt_convert::text(shop_.employees().get(record.employee_id()).name()));
         ++row;
     }
+    table->finish_rows();
     layout->addWidget(table);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("Закрыть"));
