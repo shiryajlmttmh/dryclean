@@ -17,8 +17,9 @@ constexpr const char* kOrganizationName = "BSUIR";
 }
 
 int main(int argc, char* argv[]) {
+    ControlStyleOwner control_style;
     QApplication app(argc, argv);
-    install_control_style(app);
+    control_style.install(app);
     QApplication::setApplicationName(kApplicationName);
     QApplication::setOrganizationName(kOrganizationName);
 

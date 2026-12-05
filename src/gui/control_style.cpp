@@ -6,7 +6,6 @@
 #include <QPainter>
 #include <QProxyStyle>
 #include <QStyleOption>
-#include <memory>
 #include <utility>
 
 namespace {
@@ -167,7 +166,12 @@ private:
 
 }
 
-void install_control_style(QApplication& app) {
-    auto style = std::make_unique<ControlStyle>(app.style());
-    app.setStyle(style.release());
+ControlStyleOwner::~ControlStyleOwner() {
+    delete style_.data();
+}
+
+void ControlStyleOwner::install(QApplication& app) {
+    if (style_) return;
+    style_ = new ControlStyle(app.style());
+    app.setStyle(style_.data());
 }
