@@ -50,9 +50,30 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
           $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $visualStudio) { throw 'MSVC x64 was not found' }
+          "DRYCLEAN_VISUAL_STUDIO=$visualStudio" >> $env:GITHUB_ENV
           & "$visualStudio/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
           cmake -S . -B out/build/sonar -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
           & $env:BUILD_WRAPPER --out-dir out/sonar-build-wrapper cmake --build out/build/sonar --clean-first
+
+      - name: Run tests and collect C++ coverage
+        shell: pwsh
+        env:
+          DOTNET_COVERAGE_TELEMETRY_OPTOUT: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $visualStudio = $env:DRYCLEAN_VISUAL_STUDIO
+          & "$visualStudio/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:PATH = "$env:QT_ROOT_DIR/bin;$env:PATH"
+          $env:QT_PLUGIN_PATH = "$env:QT_ROOT_DIR/plugins"
+          $coverageTool = "$visualStudio/Common7/IDE/Extensions/Microsoft/CodeCoverage.Console/Microsoft.CodeCoverage.Console.exe"
+          $build = 'out/build/coverage'
+          $report = 'out/coverage/dryclean.coveragexml'
+          New-Item -ItemType Directory -Force (Split-Path -Parent $report) | Out-Null
+          cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DDRYCLEAN_BUILD_TESTS=ON "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+          cmake --build $build --target dryclean_tests
+          & $coverageTool instrument "$build/tests/dryclean_tests.exe"
+          & $coverageTool collect --output-format xml --output $report -- ctest --test-dir $build --output-on-failure
+          if (-not (Test-Path -LiteralPath $report)) { throw 'C++ coverage report was not generated' }
 
       - name: Scan and check the Quality Gate
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1

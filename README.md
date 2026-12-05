@@ -79,6 +79,20 @@ Copy-Item out/build/local-release/dryclean.exe out/package/dryclean/
 
 Результаты анализа доступны на [странице проекта Dryclean в SonarCloud](https://sonarcloud.io/dashboard?id=shiryajlmttmh_dryclean).
 
+## Тесты
+
+Для тестов нужен компонент Qt Test из того же комплекта Qt 6. В Developer PowerShell укажите путь к Qt, как в инструкции по сборке.
+
+```powershell
+$env:PATH = "$qtRoot/bin;$env:PATH"
+$env:QT_PLUGIN_PATH = "$qtRoot/plugins"
+cmake -S . -B out/build/coverage -G Ninja -DCMAKE_BUILD_TYPE=Debug -DDRYCLEAN_BUILD_TESTS=ON "-DCMAKE_PREFIX_PATH=$qtRoot"
+cmake --build out/build/coverage --target dryclean_tests
+ctest --test-dir out/build/coverage --output-on-failure
+```
+
+Тесты ядра используют временное хранилище, а тесты интерфейса запускаются без видимых окон. GitHub Actions измеряет покрытие теми же тестами через Microsoft Code Coverage и передаёт XML-отчёт SonarCloud. Quality Gate проверяет покрытие нового кода по порогу 80%.
+
 ## Автор
 
 Мацкевич К.А., гр. 550501. Руководитель: Скиба И.Г.

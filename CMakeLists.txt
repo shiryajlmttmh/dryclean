@@ -43,8 +43,7 @@ else()
     target_link_libraries(core PRIVATE OpenSSL::Crypto)
 endif()
 
-add_executable(dryclean
-    src/main.cpp
+add_library(gui OBJECT
     src/gui/login_dialog.cpp
     src/gui/startup.cpp
     src/gui/main_window.cpp
@@ -89,7 +88,10 @@ add_executable(dryclean
     include/gui/employees_tab.h
     include/gui/qt_convert.h
 )
-target_link_libraries(dryclean PRIVATE core Qt6::Widgets)
+target_link_libraries(gui PUBLIC core Qt6::Widgets)
+
+add_executable(dryclean src/main.cpp)
+target_link_libraries(dryclean PRIVATE gui)
 
 if(WIN32)
     set_target_properties(dryclean PROPERTIES WIN32_EXECUTABLE ON)
@@ -99,4 +101,23 @@ if(WIN32)
         add_custom_command(TARGET dryclean POST_BUILD
             COMMAND "${WINDEPLOYQT}" "$<TARGET_FILE:dryclean>")
     endif()
+endif()
+
+option(DRYCLEAN_BUILD_TESTS "Build the Dryclean test suite" OFF)
+if(DRYCLEAN_BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(dryclean_tests
+        tests/main.cpp
+        tests/shop_tests.cpp
+        tests/widget_tests.cpp
+    )
+    target_link_libraries(dryclean_tests PRIVATE gui Qt6::Test)
+    set_target_properties(dryclean_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests")
+    if(MSVC)
+        target_link_options(dryclean_tests PRIVATE /PROFILE)
+    endif()
+    add_test(NAME shop_tests COMMAND dryclean_tests shop)
+    add_test(NAME widget_tests COMMAND dryclean_tests widgets)
+    set_tests_properties(shop_tests widget_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 endif()

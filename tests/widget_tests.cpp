@@ -1,0 +1,491 @@
+#include <QtTest>
+#include <QAbstractButton>
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QGraphicsView>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QTabWidget>
+#include <QTimer>
+#include <QToolButton>
+#include <fstream>
+
+#include "gui/client_dialog.h"
+#include "gui/employee_dialog.h"
+#include "gui/item_dialog.h"
+#include "gui/login_dialog.h"
+#include "gui/machine_dialog.h"
+#include "gui/main_window.h"
+#include "gui/material_dialog.h"
+#include "gui/order_dialog.h"
+#include "gui/order_items_dialog.h"
+#include "gui/planning_tab.h"
+#include "gui/startup.h"
+#include "gui/table_utils.h"
+#include "shop_fixture.h"
+
+namespace {
+
+bool click(QWidget& parent, const QString& name) {
+    for (auto* button : parent.findChildren<QAbstractButton*>()) {
+        if (button->isEnabled() && (button->text() == name || button->accessibleName() == name)) {
+            button->click();
+            return true;
+        }
+    }
+    return false;
+}
+
+QLineEdit* find_field(QWidget& parent, const QString& placeholder) {
+    for (auto* field : parent.findChildren<QLineEdit*>()) {
+        if (field->placeholderText() == placeholder) return field;
+    }
+    return nullptr;
+}
+
+template <class Dialog, class Action>
+void handle_dialog(Action action) {
+    QTimer::singleShot(0, qApp, [action = std::move(action)] {
+        auto* modal = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (auto* dialog = dynamic_cast<Dialog*>(modal)) {
+            action(*dialog);
+        } else {
+            QTest::qFail("Ожидаемое диалоговое окно не открыто", __FILE__, __LINE__);
+        }
+        if (modal && modal->isVisible()) modal->reject();
+    });
+}
+
+bool trigger(QWidget& parent, const QString& title) {
+    for (auto* action : parent.findChildren<QAction*>()) {
+        if (action->text() == title && action->isEnabled()) {
+            action->trigger();
+            return true;
+        }
+    }
+    return false;
+}
+
+QWidget* find_tab(QTabWidget& tabs, const QString& name) {
+    for (int index = 0; index < tabs.count(); ++index) {
+        if (tabs.tabText(index) == name) {
+            tabs.setCurrentIndex(index);
+            return tabs.currentWidget();
+        }
+    }
+    return nullptr;
+}
+
+void answer_message(QMessageBox::StandardButton answer) {
+    handle_dialog<QMessageBox>([answer](QMessageBox& message) {
+        auto* button = message.button(answer);
+        QVERIFY(button);
+        button->click();
+    });
+}
+
+class WidgetTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void signs_in_and_configures_the_initial_account();
+    void recovers_a_damaged_snapshot_at_startup();
+    void edits_condition_and_service_order();
+    void accepts_an_order_through_the_dialog();
+    void refreshes_tabs_and_confirms_a_plan();
+    void manages_customers_from_the_main_window();
+    void displays_the_machine_calendar_and_issues_a_completed_order();
+    void manages_stock_staff_and_equipment_from_the_tabs();
+    void sorts_and_copies_table_cells();
+};
+
+void WidgetTests::signs_in_and_configures_the_initial_account() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    DryCleaningShop shop(qt_convert::path(directory.path()));
+    QVERIFY(load_shop(shop));
+    LoginDialog setup(shop);
+    const auto setup_fields = setup.findChildren<QLineEdit*>();
+    QCOMPARE(setup_fields.size(), 3);
+    setup_fields[1]->setText(QString::fromLatin1(kTestPassword));
+    setup_fields[2]->setText(QStringLiteral("other-password"));
+    QVERIFY(click(setup, QStringLiteral("Создать и войти")));
+    QCOMPARE(setup.result(), int(QDialog::Rejected));
+    setup_fields[2]->setText(QString::fromLatin1(kTestPassword));
+    QVERIFY(click(setup, QStringLiteral("Создать и войти")));
+    QCOMPARE(setup.result(), int(QDialog::Accepted));
+
+    LoginDialog login(shop);
+    const auto login_fields = login.findChildren<QLineEdit*>();
+    QCOMPARE(login_fields.size(), 2);
+    login_fields.front()->setText(QStringLiteral("admin"));
+    login_fields.back()->setText(QStringLiteral("incorrect-password"));
+    QVERIFY(click(login, QStringLiteral("Войти")));
+    QCOMPARE(login.result(), int(QDialog::Rejected));
+    login_fields.back()->setText(QString::fromLatin1(kTestPassword));
+    QVERIFY(click(login, QStringLiteral("Войти")));
+    QCOMPARE(login.employee_id(), setup.employee_id());
+}
+
+void WidgetTests::recovers_a_damaged_snapshot_at_startup() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = qt_convert::path(directory.path());
+    {
+        DryCleaningShop shop(root);
+        shop.load_all();
+        const auto admin = shop.initialize_admin(kAdminLogin, kTestPassword);
+        shop.register_client("Анна", "+375291234567", kTestDiscount, admin);
+        shop.save_all();
+    }
+    {
+        Storage storage(root);
+        const auto current = storage.current_generation();
+        QVERIFY(current.has_value());
+        std::ofstream damaged(storage.generation_path(*current) / "clients.txt", std::ios::trunc);
+        QVERIFY(damaged.good());
+    }
+    DryCleaningShop shop(root);
+    handle_dialog<QMessageBox>([](QMessageBox& dialog) {
+        QVERIFY(click(dialog, QStringLiteral("Восстановить данные")));
+        answer_message(QMessageBox::Ok);
+    });
+    QVERIFY(load_shop(shop));
+    QVERIFY(shop.clients().empty());
+    QVERIFY(!shop.needs_password_setup());
+}
+
+void WidgetTests::edits_condition_and_service_order() {
+    ShopFixture fixture;
+    ItemDialog dialog(fixture.shop, test_item(), QStringLiteral("Изделие"));
+    QVERIFY(click(dialog, QStringLiteral("Далее")));
+    QVERIFY(click(dialog, QStringLiteral("Добавить пятно или дефект")));
+    auto* defect = find_field(dialog, QStringLiteral("например, кофе"));
+    auto* description = find_field(dialog, QStringLiteral("необязательно"));
+    QVERIFY(defect && description);
+    defect->setText(QStringLiteral("Кофе"));
+    description->setText(QStringLiteral("Рукав"));
+    QVERIFY(click(dialog, QStringLiteral("Далее")));
+    QVERIFY(click(dialog, QStringLiteral("Добавить пятно или дефект")));
+    QCOMPARE(dialog.findChild<QListWidget*>()->count(), 1);
+    QVERIFY(click(dialog, QStringLiteral("Удалить пятно или дефект «Кофе»")));
+    QCOMPARE(dialog.findChild<QListWidget*>()->count(), 0);
+    defect->setText(QStringLiteral("Кофе"));
+    QVERIFY(click(dialog, QStringLiteral("Добавить пятно или дефект")));
+    QVERIFY(click(dialog, QStringLiteral("Далее")));
+    QVERIFY(click(dialog, QStringLiteral("Добавить этап")));
+    QVERIFY(click(dialog, QStringLiteral("Поднять этап")));
+    QVERIFY(click(dialog, QStringLiteral("Удалить этап")));
+    QVERIFY(click(dialog, QStringLiteral("Добавить этап")));
+    QVERIFY(click(dialog, QStringLiteral("Назад")));
+    QVERIFY(click(dialog, QStringLiteral("Далее")));
+    QVERIFY(click(dialog, QStringLiteral("Готово")));
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    QCOMPARE(dialog.item().defects().size(), std::size_t{1});
+    QCOMPARE(dialog.item().services().size(), std::size_t{2});
+}
+
+void WidgetTests::accepts_an_order_through_the_dialog() {
+    ShopFixture fixture;
+    const auto client = fixture.add_client();
+    OrderDialog dialog(fixture.shop, fixture.admin);
+    auto* client_choice = dialog.findChild<QComboBox*>();
+    QVERIFY(client_choice);
+    client_choice->setCurrentIndex(client_choice->findData(QVariant::fromValue(client)));
+    handle_dialog<ItemDialog>([](ItemDialog& item) {
+        auto* pages = item.findChild<QStackedWidget*>();
+        QVERIFY(pages);
+        auto* page = pages->currentWidget();
+        auto* name = find_field(*page, QStringLiteral("например, пальто"));
+        QVERIFY(name);
+        name->setText(QStringLiteral("Пальто"));
+        const auto catalogs = page->findChildren<QComboBox*>();
+        QCOMPARE(catalogs.size(), 2);
+        catalogs.front()->setCurrentIndex(catalogs.front()->findText(QStringLiteral("хлопок")));
+        catalogs.back()->setCurrentIndex(catalogs.back()->findText(QStringLiteral("белый")));
+        QVERIFY(click(item, QStringLiteral("Далее")));
+        QVERIFY(click(item, QStringLiteral("Далее")));
+        QVERIFY(click(item, QStringLiteral("Добавить этап")));
+        QVERIFY(click(item, QStringLiteral("Готово")));
+    });
+    QVERIFY(click(dialog, QStringLiteral("Добавить изделие")));
+    QVERIFY(click(dialog, QStringLiteral("Принять заказ")));
+    const auto id = dialog.accepted_order_id();
+    QVERIFY(id != 0);
+    QCOMPARE(fixture.shop.orders().get(id).client_id(), client);
+}
+
+void WidgetTests::refreshes_tabs_and_confirms_a_plan() {
+    ShopFixture fixture;
+    const auto client = fixture.add_client();
+    fixture.add_material();
+    fixture.add_machine();
+    const auto now = qt_convert::now();
+    const auto id = fixture.shop.accept_order({client, {test_item()}, false}, fixture.admin, now);
+    MainWindow window(fixture.shop, fixture.admin);
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    window.show();
+    for (int i = 0; i < tabs->count(); ++i) {
+        tabs->setCurrentIndex(i);
+        QApplication::processEvents();
+    }
+    QVERIFY(QMetaObject::invokeMethod(&window, "refresh"));
+    auto* planning = window.findChild<PlanningTab*>();
+    QVERIFY(planning);
+    tabs->setCurrentWidget(planning);
+    QVERIFY(QMetaObject::invokeMethod(planning, "build"));
+    handle_dialog<QMessageBox>([](QMessageBox& dialog) {
+        auto* button = dialog.button(QMessageBox::Ok);
+        QVERIFY(button);
+        button->click();
+    });
+    QVERIFY(QMetaObject::invokeMethod(planning, "confirm"));
+    QCOMPARE(fixture.shop.orders().get(id).status(), OrderStatus::InProgress);
+    QVERIFY(!fixture.shop.batches().empty());
+    QVERIFY(QMetaObject::invokeMethod(&window, "save"));
+    QVERIFY(!fixture.shop.is_dirty());
+    QVERIFY(window.close());
+}
+
+void WidgetTests::manages_customers_from_the_main_window() {
+    ShopFixture fixture;
+    MainWindow window(fixture.shop, fixture.admin);
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    auto* clients = find_tab(*tabs, QStringLiteral("Клиенты"));
+    QVERIFY(clients);
+    handle_dialog<ClientDialog>([](ClientDialog& dialog) {
+        const auto fields = dialog.findChildren<QLineEdit*>();
+        QVERIFY(fields.size() >= 2);
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
+        fields[0]->setText(QStringLiteral("Анна"));
+        fields[1]->setText(QStringLiteral("+375291234567"));
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*clients, QStringLiteral("Добавить")));
+    QCOMPARE(fixture.shop.clients().size(), std::size_t{1});
+    const Id id = fixture.shop.clients().begin()->id();
+    handle_dialog<ClientDialog>([](ClientDialog& dialog) {
+        auto* field = dialog.findChild<QLineEdit*>();
+        QVERIFY(field);
+        field->setText(QStringLiteral("Анна Новая"));
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*clients, QStringLiteral("Изменить клиента №%1").arg(id)));
+    QCOMPARE(fixture.shop.clients().get(id).name(), std::string("Анна Новая"));
+    auto* search = clients->findChild<QLineEdit*>();
+    QVERIFY(search);
+    search->setText(QStringLiteral("Нет совпадения"));
+    search->clear();
+    answer_message(QMessageBox::Yes);
+    QVERIFY(click(*clients, QStringLiteral("Удалить клиента №%1").arg(id)));
+    QVERIFY(fixture.shop.clients().empty());
+    answer_message(QMessageBox::Cancel);
+    QVERIFY(!window.close());
+    answer_message(QMessageBox::Save);
+    QVERIFY(window.close());
+    QVERIFY(!fixture.shop.is_dirty());
+}
+
+void WidgetTests::displays_the_machine_calendar_and_issues_a_completed_order() {
+    constexpr Hours kHoursSinceAcceptance = 12.0;
+    ShopFixture fixture;
+    const auto client = fixture.add_client();
+    fixture.add_machine();
+    fixture.add_material();
+    const auto past = add_hours(qt_convert::now(), -kHoursSinceAcceptance);
+    const auto order = fixture.shop.accept_order({client, {test_item()}, false}, fixture.admin, past);
+    const auto plan = fixture.shop.build_plan(past, fixture.admin);
+    const auto batch = fixture.shop.confirm_plan(plan, fixture.admin, past).front();
+    fixture.shop.start_batch(batch, fixture.admin, past);
+    fixture.shop.complete_batch(batch, fixture.admin, fixture.shop.batches().get(batch).planned_ready_at());
+
+    MainWindow window(fixture.shop, fixture.admin);
+    window.show();
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    auto* equipment = find_tab(*tabs, QStringLiteral("Оборудование"));
+    QVERIFY(equipment);
+    QVERIFY(click(*equipment, QStringLiteral("Занятость машины")));
+    auto* calendar = equipment->findChild<QDialog*>();
+    QVERIFY(calendar);
+    auto* view = calendar->findChild<QGraphicsView*>();
+    QVERIFY(view);
+    QApplication::processEvents();
+    QVERIFY(!view->scene()->items().empty());
+    QVERIFY(click(*calendar, QStringLiteral("День")));
+    QVERIFY(click(*calendar, QStringLiteral("Предыдущий день")));
+    QVERIFY(click(*calendar, QStringLiteral("Следующий день")));
+    QVERIFY(click(*calendar, QStringLiteral("Неделя")));
+    QVERIFY(click(*calendar, QStringLiteral("Предыдущая неделя")));
+    QVERIFY(click(*calendar, QStringLiteral("Следующая неделя")));
+    QVERIFY(click(*calendar, QStringLiteral("Сегодня")));
+    QVERIFY(click(*calendar, QStringLiteral("Закрыть")));
+    auto* orders = find_tab(*tabs, QStringLiteral("Заказы"));
+    QVERIFY(orders);
+    QVERIFY(click(*orders, QStringLiteral("В обработке")));
+    handle_dialog<QDialog>([](QDialog& dialog) {
+        const auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 2);
+        QVERIFY(click(dialog, QStringLiteral("Закрыть")));
+    });
+    QVERIFY(trigger(*orders, QStringLiteral("История заказа")));
+    handle_dialog<OrderItemsDialog>([](OrderItemsDialog& dialog) {
+        const auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 1);
+        QVERIFY(click(dialog, QStringLiteral("Закрыть")));
+    });
+    QVERIFY(trigger(*orders, QStringLiteral("Изделия заказа")));
+    QVERIFY(click(*orders, QStringLiteral("Отметить готовым")));
+    QVERIFY(click(*orders, QStringLiteral("Готовые")));
+    QVERIFY(click(*orders, QStringLiteral("Выдать клиенту")));
+    QCOMPARE(fixture.shop.orders().get(order).status(), OrderStatus::Issued);
+}
+
+void WidgetTests::manages_stock_staff_and_equipment_from_the_tabs() {
+    constexpr double kStockAdjustment = 2.0;
+    ShopFixture fixture;
+    MainWindow window(fixture.shop, fixture.admin);
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    auto* stock = find_tab(*tabs, QStringLiteral("Склад"));
+    QVERIFY(stock);
+    handle_dialog<MaterialDialog>([](MaterialDialog& dialog) {
+        const auto fields = dialog.findChildren<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
+        QCOMPARE(fields.size(), 2);
+        fields.front()->setText(QStringLiteral("Состав"));
+        fields.back()->setText(QStringLiteral("л"));
+        auto* service = dialog.findChild<QCheckBox*>();
+        QVERIFY(service);
+        service->setChecked(true);
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*stock, QStringLiteral("Добавить")));
+    QCOMPARE(fixture.shop.materials().size(), std::size_t{1});
+    const Id material = fixture.shop.materials().begin()->id();
+    handle_dialog<MaterialDialog>([](MaterialDialog& dialog) {
+        auto* field = dialog.findChild<QLineEdit*>();
+        QVERIFY(field);
+        field->setText(QStringLiteral("Состав новый"));
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*stock, QStringLiteral("Изменить запись №%1").arg(material)));
+    QCOMPARE(fixture.shop.materials().get(material).name(), std::string("Состав новый"));
+    const auto set_amount = [](QInputDialog& dialog) {
+        dialog.setDoubleValue(kStockAdjustment);
+        dialog.accept();
+    };
+    handle_dialog<QInputDialog>(set_amount);
+    QVERIFY(click(*stock, QStringLiteral("Пополнить")));
+    QCOMPARE(fixture.shop.materials().get(material).stock(), kStockAdjustment);
+    handle_dialog<QInputDialog>(set_amount);
+    QVERIFY(click(*stock, QStringLiteral("Списать")));
+    QCOMPARE(fixture.shop.materials().get(material).stock(), 0.0);
+    answer_message(QMessageBox::Yes);
+    QVERIFY(click(*stock, QStringLiteral("Удалить запись №%1").arg(material)));
+    QVERIFY(fixture.shop.materials().empty());
+
+    auto* employees = find_tab(*tabs, QStringLiteral("Сотрудники"));
+    QVERIFY(employees);
+    handle_dialog<EmployeeDialog>([](EmployeeDialog& dialog) {
+        const auto fields = dialog.findChildren<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
+        QCOMPARE(fields.size(), 4);
+        fields[0]->setText(QStringLiteral("Приёмщик"));
+        fields[1]->setText(QStringLiteral("test-reception"));
+        fields[2]->setText(QString::fromLatin1(kTestPassword));
+        fields[3]->setText(QString::fromLatin1(kTestPassword));
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*employees, QStringLiteral("Добавить")));
+    const Id employee = fixture.shop.authenticate("test-reception", kTestPassword).id();
+    handle_dialog<EmployeeDialog>([](EmployeeDialog& dialog) {
+        auto* field = dialog.findChild<QLineEdit*>();
+        QVERIFY(field);
+        field->setText(QStringLiteral("Новый приёмщик"));
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*employees, QStringLiteral("Изменить запись №%1").arg(employee)));
+    QCOMPARE(fixture.shop.employees().get(employee).name(), std::string("Новый приёмщик"));
+    answer_message(QMessageBox::Yes);
+    QVERIFY(click(*employees, QStringLiteral("Удалить запись №%1").arg(employee)));
+    QCOMPARE(fixture.shop.employees().size(), std::size_t{1});
+
+    auto* equipment = find_tab(*tabs, QStringLiteral("Оборудование"));
+    QVERIFY(equipment);
+    handle_dialog<MachineDialog>([](MachineDialog& dialog) {
+        auto* field = dialog.findChild<QLineEdit*>();
+        QVERIFY(field);
+        field->setText(QStringLiteral("Машина"));
+        const auto sizes = dialog.findChildren<QDoubleSpinBox*>();
+        QCOMPARE(sizes.size(), 2);
+        sizes.back()->setValue(kMaintenanceInterval);
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*equipment, QStringLiteral("Добавить")));
+    QCOMPARE(fixture.shop.machines().size(), std::size_t{1});
+    const Id machine = fixture.shop.machines().begin()->id();
+    handle_dialog<MachineDialog>([](MachineDialog& dialog) {
+        auto* field = dialog.findChild<QLineEdit*>();
+        QVERIFY(field);
+        field->setText(QStringLiteral("Машина новая"));
+        QVERIFY(click(dialog, QStringLiteral("Сохранить")));
+    });
+    QVERIFY(click(*equipment, QStringLiteral("Изменить запись №%1").arg(machine)));
+    QCOMPARE(fixture.shop.machines().get(machine).name(), std::string("Машина новая"));
+    answer_message(QMessageBox::Yes);
+    QVERIFY(click(*equipment, QStringLiteral("Выполнить ТО")));
+    answer_message(QMessageBox::Yes);
+    QVERIFY(click(*equipment, QStringLiteral("Удалить запись №%1").arg(machine)));
+    QVERIFY(fixture.shop.machines().empty());
+}
+
+void WidgetTests::sorts_and_copies_table_cells() {
+    TableWidget table({QStringLiteral("Название"), QStringLiteral("Остаток")}, nullptr, true);
+    table.set_text_columns({0});
+    table.set_empty_text(QStringLiteral("Пока пусто"));
+    table.show();
+    QApplication::processEvents();
+    table.reset_rows(2);
+    set_cell(&table, 0, 0, QStringLiteral("Щётка"));
+    set_sortable_cell(&table, 0, 1, QStringLiteral("10 л"), 10);
+    set_cell(&table, 1, 0, QStringLiteral("Состав"));
+    set_sortable_cell(&table, 1, 1, QStringLiteral("2 л"), 2);
+    auto* actions = make_row_actions(&table, 0, 1);
+    bool edited = false;
+    add_edit_action(actions, QStringLiteral("Изменить"), [&edited] { edited = true; });
+    table.finish_rows();
+    QVERIFY(click(table, QStringLiteral("Изменить")));
+    QVERIFY(edited);
+
+    auto* header = table.horizontalHeader();
+    const auto position = QPoint(header->sectionViewportPosition(1) + header->sectionSize(1) / 2,
+                                 header->height() / 2);
+    QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, position);
+    table.setCurrentCell(0, 0);
+    QTest::keyClick(&table, Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(table.item(0, 0)->text(), QStringLiteral("Щётка"));
+    table.reset_sort();
+}
+
+}
+
+int run_widget_tests(const QStringList& arguments) {
+    WidgetTests tests;
+    return QTest::qExec(&tests, arguments);
+}
+
+#include "widget_tests.moc"
