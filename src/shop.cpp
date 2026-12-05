@@ -810,7 +810,7 @@ void DryCleaningShop::update_material(const Material& material, Id acting_employ
     Material updated = materials_.get(material.id());
     updated.set_name(material.name());
     updated.set_consumption_per_kg(material.consumption_per_kg());
-    updated.set_services(material.services());
+    updated.set_services({material.services().begin(), material.services().end()});
     updated.validate();
     Repository<Material> copy = materials_;
     replace_by_id(copy, updated);

@@ -1,7 +1,10 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <optional>
+#include <stdexcept>
+#include <utility>
 
 #include "types.h"
 
@@ -26,9 +29,45 @@ struct OrderForecast {
     bool at_risk = false;
 };
 
+template <class T>
+class ForecastTable {
+public:
+    ForecastTable() = default;
+    ForecastTable(const ForecastTable& other)
+        : entries_(other.entries_ ? std::make_unique<Entries>(*other.entries_) : nullptr) {}
+    ForecastTable(ForecastTable&&) noexcept = default;
+    ~ForecastTable() = default;
+
+    ForecastTable& operator=(const ForecastTable& other) {
+        ForecastTable copy(other);
+        entries_.swap(copy.entries_);
+        return *this;
+    }
+
+    ForecastTable& operator=(ForecastTable&&) noexcept = default;
+
+    void emplace(Id id, T value) {
+        if (!entries_) entries_ = std::make_unique<Entries>();
+        entries_->emplace(id, std::move(value));
+    }
+
+    T& at(Id id) { return entries().at(id); }
+    const T& at(Id id) const { return std::as_const(entries()).at(id); }
+
+private:
+    using Entries = std::map<Id, T>;
+
+    Entries& entries() const {
+        if (!entries_) throw std::out_of_range("идентификатор отсутствует в прогнозе");
+        return *entries_;
+    }
+
+    std::unique_ptr<Entries> entries_;
+};
+
 struct ShopForecast {
     TimePoint now;
-    std::map<Id, BatchForecast> batches;
-    std::map<Id, MachineForecast> machines;
-    std::map<Id, OrderForecast> orders;
+    ForecastTable<BatchForecast> batches;
+    ForecastTable<MachineForecast> machines;
+    ForecastTable<OrderForecast> orders;
 };

@@ -3,11 +3,9 @@
 #include <cmath>
 #include <algorithm>
 #include <set>
-#include <iomanip>
+#include <format>
 #include <istream>
-#include <locale>
 #include <ostream>
-#include <sstream>
 #include <utility>
 
 #include "exceptions.h"
@@ -234,11 +232,8 @@ std::string Item::make_tag(Id order_id, std::size_t index) {
     if (index == 0) {
         throw InvalidInputException("index", "нумерация изделий начинается с единицы");
     }
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::setfill('0') << kTagPrefix << std::setw(kTagOrderWidth) << order_id << kTagSeparator
-        << std::setw(kTagIndexWidth) << index;
-    return out.str();
+    return std::format("{}{:0{}}{}{:0{}}", kTagPrefix, order_id, kTagOrderWidth,
+                       kTagSeparator, index, kTagIndexWidth);
 }
 
 void Item::validate() const {

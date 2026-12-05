@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <set>
 
 #include "exceptions.h"
@@ -28,7 +29,8 @@ std::map<Id, const PlanItem*> index_items(const std::vector<PlanItem>& items) {
     return result;
 }
 
-std::map<Id, std::optional<TimePoint>> order_ready_times(const Plan& plan, const std::vector<PlanItem>& items) {
+std::vector<std::pair<Id, std::optional<TimePoint>>> order_ready_times(
+    const Plan& plan, const std::vector<PlanItem>& items) {
     std::map<Id, const PlanItem*> by_id;
     std::map<Id, std::optional<TimePoint>> ready;
     for (const PlanItem& item : items) {
@@ -47,7 +49,7 @@ std::map<Id, std::optional<TimePoint>> order_ready_times(const Plan& plan, const
     for (const auto& entry : plan.unplaced) {
         ready[by_id[entry.first]->order_id] = std::nullopt;
     }
-    return ready;
+    return {ready.begin(), ready.end()};
 }
 
 bool fits_maintenance(const Plan& plan, const Machine& machine) {
@@ -466,8 +468,8 @@ Plan BatchPlanner::build_plan(std::vector<PlanItem> items, const std::vector<Mac
     Plan plan = plan_batches(Context{items, graph, machines, materials, now});
     plan.source_revision = source_revision;
     plan.built_at = now;
-    plan.conflicts = std::move(graph);
-    merge_batches(plan, plan.conflicts, items, machines, now);
+    merge_batches(plan, graph, items, machines, now);
+    plan.conflicts.assign(std::make_move_iterator(graph.begin()), std::make_move_iterator(graph.end()));
     plan.order_ready_at = order_ready_times(plan, items);
     return plan;
 }

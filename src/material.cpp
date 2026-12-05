@@ -1,5 +1,6 @@
 #include "material.h"
 
+#include <algorithm>
 #include <cmath>
 #include <istream>
 #include <ostream>
@@ -23,7 +24,7 @@ void check_consumption(double consumption_per_kg) {
     }
 }
 
-void check_services(const std::set<ServiceType>& services) {
+void check_services(const std::vector<ServiceType>& services) {
     if (services.empty()) {
         throw InvalidInputException("services", "нужно указать хотя бы одну услугу");
     }
@@ -55,7 +56,7 @@ double Material::stock() const noexcept { return stock_; }
 
 double Material::consumption_per_kg() const noexcept { return consumption_per_kg_; }
 
-const std::set<ServiceType>& Material::services() const noexcept { return services_; }
+const std::vector<ServiceType>& Material::services() const noexcept { return services_; }
 
 void Material::set_id(Id id) noexcept { id_ = id; }
 
@@ -71,8 +72,9 @@ void Material::set_consumption_per_kg(double consumption_per_kg) {
 }
 
 void Material::set_services(std::set<ServiceType> services) {
-    check_services(services);
-    services_ = std::move(services);
+    std::vector<ServiceType> sorted(services.begin(), services.end());
+    check_services(sorted);
+    services_ = std::move(sorted);
 }
 
 void Material::add_stock(double amount) {
@@ -102,7 +104,7 @@ double Material::required_for(double weight_kg) const {
     return consumption_per_kg_ * weight_kg;
 }
 
-bool Material::is_used_for(ServiceType service) const noexcept { return services_.contains(service); }
+bool Material::is_used_for(ServiceType service) const noexcept { return std::ranges::binary_search(services_, service); }
 
 void Material::validate() const {
     require_text("name", name_);
@@ -138,10 +140,12 @@ std::istream& operator>>(std::istream& is, Material& material) {
         value.stock_ = reader.get_double();
         value.consumption_per_kg_ = reader.get_double();
         const std::size_t count = reader.get_count();
+        std::set<ServiceType> services;
         for (std::size_t i = 0; i < count; ++i) {
-            if (!value.services_.insert(parse_ServiceType(reader.get_token())).second) {
+            if (!services.insert(parse_ServiceType(reader.get_token())).second) {
                 throw InvalidInputException("services", "список услуг содержит повторы");
             }
         }
+        value.set_services(std::move(services));
     });
 }

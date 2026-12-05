@@ -41,8 +41,8 @@ struct Plan {
     TimePoint built_at{};
     std::vector<PlannedBatch> batches;
     std::vector<std::pair<Id, std::string>> unplaced;
-    ConflictGraph conflicts;
-    std::map<Id, std::optional<TimePoint>> order_ready_at;
+    std::vector<std::pair<Id, ConflictGraph::mapped_type>> conflicts;
+    std::vector<std::pair<Id, std::optional<TimePoint>>> order_ready_at;
     double objective = 0.0;
     double average_load = 0.0;
     std::size_t late_count = 0;

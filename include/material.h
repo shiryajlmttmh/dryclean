@@ -4,6 +4,7 @@
 #include <iosfwd>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "types.h"
 
@@ -18,7 +19,7 @@ public:
     const std::string& unit() const noexcept;
     double stock() const noexcept;
     double consumption_per_kg() const noexcept;
-    const std::set<ServiceType>& services() const noexcept;
+    const std::vector<ServiceType>& services() const noexcept;
 
     void set_id(Id id) noexcept;
     void set_name(std::string name);
@@ -43,5 +44,5 @@ private:
     std::string unit_;
     double stock_ = 0.0;
     double consumption_per_kg_ = 0.0;
-    std::set<ServiceType> services_;
+    std::vector<ServiceType> services_;
 };
