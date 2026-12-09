@@ -22,7 +22,7 @@
 
 ### Linux и macOS
 
-Для этих платформ предусмотрена сборка из исходников. Сборка и запуск на Linux и macOS пока не проверены.
+Для этих платформ предусмотрена сборка из исходников. Сборка, тесты и запуск без отображения окна проверены на [Ubuntu 24.04 x64 с Qt 6.4.2](https://github.com/shiryajlmttmh/dryclean/actions/runs/48404148522/job/148661665193) и [macOS 26 на Apple Silicon с Qt 6.12.0 и Xcode 26.6](https://github.com/shiryajlmttmh/dryclean/actions/runs/48404736088/job/148663767585).
 
 Установите компилятор с поддержкой C++20, CMake 3.21 или новее, Ninja, Qt 6 с модулем Widgets и комплект разработки OpenSSL с библиотекой libcrypto. Выполните в корне репозитория:
 
