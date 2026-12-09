@@ -11,20 +11,13 @@
 - Пополнение и списание запасов, учёт оборудования и его обслуживания, управление учётными записями сотрудников.
 - Вход по логину и паролю, разграничение прав приёмщика, оператора и администратора. Сохранение данных в локальных файлах между запусками.
 
-## Сборка и запуск на Windows x64
+## Запуск на Windows x64
 
-Установите Visual Studio с рабочей нагрузкой «Разработка классических приложений на C++», MSVC x64 с поддержкой C++20 и Windows SDK. Для сборки также нужны CMake 3.21 или новее, Ninja и Qt 6 для MSVC 2022 x64 с модулем Qt Widgets и утилитой `windeployqt`.
+1. Скачайте [архив Dryclean для Windows x64](https://github.com/shiryajlmttmh/dryclean/releases/download/v1.0.0/dryclean-v1.0.0-windows-x64.zip).
+2. Распакуйте архив целиком и запустите `dryclean.exe` из распакованной папки.
+3. При первом запуске задайте логин и пароль администратора, повторите пароль и нажмите «Создать и войти». Пароль должен содержать минимум 8 символов.
 
-Откройте **Developer PowerShell for VS** с целевой архитектурой x64. Перейдите в корень репозитория и укажите фактический путь к комплекту Qt в переменной `$qtRoot`.
-
-```powershell
-$qtRoot = 'C:/Qt/6.12.0/msvc2022_64'
-cmake -S . -B out/build/msvc-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qtRoot"
-cmake --build out/build/msvc-x64 --target dryclean
-.\out\build\msvc-x64\dryclean.exe
-```
-
-При сборке `windeployqt` копирует библиотеки и плагины Qt в каталог с программой. При первом запуске задайте логин и пароль администратора, повторите пароль и нажмите «Создать и войти». Логин `admin` можно изменить. Минимальная длина пароля — 8 символов.
+Если при запуске Windows сообщает об отсутствии `VCRUNTIME140.dll` или `MSVCP140.dll`, установите [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe).
 
 ## SonarCloud
 
@@ -32,7 +25,7 @@ cmake --build out/build/msvc-x64 --target dryclean
 
 ## Структура проекта
 
-- [`src/`](src/) и [`include/`](include/) — ядро приложения и точка входа [`src/main.cpp`](src/main.cpp).
-- [`src/gui/`](src/gui/) и [`include/gui/`](include/gui/) — графический интерфейс на Qt Widgets.
-- [`tests/`](tests/) — тесты ядра и интерфейса.
-- [`CMakeLists.txt`](CMakeLists.txt) и [`CMakePresets.json`](CMakePresets.json) — конфигурация сборки.
+- [`src/`](src/) и [`include/`](include/) - ядро приложения и точка входа [`src/main.cpp`](src/main.cpp).
+- [`src/gui/`](src/gui/) и [`include/gui/`](include/gui/) - графический интерфейс на Qt Widgets.
+- [`tests/`](tests/) - тесты ядра и интерфейса.
+- [`CMakeLists.txt`](CMakeLists.txt) и [`CMakePresets.json`](CMakePresets.json) - конфигурация сборки.
