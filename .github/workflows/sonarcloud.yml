@@ -37,9 +37,16 @@ jobs:
 
       - name: Install Sonar Build Wrapper
         id: wrapper
-        uses: SonarSource/sonarqube-scan-action/install-build-wrapper@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
-        env:
-          SONAR_HOST_URL: https://sonarcloud.io
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Join-Path $env:RUNNER_TEMP 'sonar-build-wrapper.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'sonar-build-wrapper'
+          curl.exe --fail --silent --show-error --location --retry 3 --output $archive https://sonarcloud.io/static/cpp/build-wrapper-win-x86.zip
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
+          $wrapper = Join-Path $destination 'build-wrapper-win-x86/build-wrapper-win-x86-64.exe'
+          if (-not (Test-Path -LiteralPath $wrapper -PathType Leaf)) { throw 'Sonar Build Wrapper executable was not found' }
+          "build-wrapper-binary=$wrapper" >> $env:GITHUB_OUTPUT
 
       - name: Build Dryclean and capture compilation commands
         shell: pwsh
