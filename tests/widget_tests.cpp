@@ -12,10 +12,12 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QProxyStyle>
 #include <QStackedWidget>
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
+#include <algorithm>
 #include <fstream>
 
 #include "gui/client_dialog.h"
@@ -399,6 +401,26 @@ void WidgetTests::manages_stock_staff_and_equipment_from_the_tabs() {
 
     auto* employees = find_tab(*tabs, QStringLiteral("Сотрудники"));
     QVERIFY(employees);
+    const auto buttons = employees->findChildren<QToolButton*>();
+    const auto remove_own_account = std::ranges::find_if(buttons, [&fixture](const QToolButton* button) {
+        return button->accessibleName() == QStringLiteral("Удалить запись №%1").arg(fixture.admin);
+    });
+    QVERIFY(remove_own_account != buttons.end());
+    const auto* blocked_button = *remove_own_account;
+    QVERIFY(!blocked_button->isEnabled());
+    QCOMPARE(blocked_button->toolTip(), QStringLiteral("Нельзя удалить свою учётную запись."));
+    QCOMPARE(blocked_button->style()->styleHint(QStyle::SH_ToolTip_WakeUpDelay, nullptr, blocked_button), 250);
+    QToolButton other_button;
+    const auto* style = qobject_cast<const QProxyStyle*>(other_button.style());
+    QVERIFY(style);
+    other_button.setToolTip(QStringLiteral("Действие доступно"));
+    QCOMPARE(style->styleHint(QStyle::SH_ToolTip_WakeUpDelay, nullptr, &other_button),
+             style->baseStyle()->styleHint(QStyle::SH_ToolTip_WakeUpDelay, nullptr, &other_button));
+    other_button.setEnabled(false);
+    other_button.setToolTip({});
+    QCOMPARE(style->styleHint(QStyle::SH_ToolTip_WakeUpDelay, nullptr, &other_button),
+             style->baseStyle()->styleHint(QStyle::SH_ToolTip_WakeUpDelay, nullptr, &other_button));
+
     handle_dialog<EmployeeDialog>([](EmployeeDialog& dialog) {
         const auto fields = dialog.findChildren<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
         QCOMPARE(fields.size(), 4);

@@ -1,5 +1,6 @@
 #include "gui/control_style.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QIcon>
 #include <QImage>
@@ -11,6 +12,7 @@
 namespace {
 
 constexpr int kDarkWindowLightness = 128;
+constexpr int kUnavailableActionToolTipDelayMs = 250;
 constexpr qreal kDarkSurfaceShade = 0.38;
 constexpr qreal kLightSurfaceShade = 0.23;
 constexpr qreal kDisabledBorderStrength = 0.10;
@@ -63,6 +65,15 @@ void paint_frame(QPainter* painter, const QRect& rect, const QPalette& palette, 
 class ControlStyle final : public QProxyStyle {
 public:
     using QProxyStyle::QProxyStyle;
+
+    int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+                  QStyleHintReturn* return_data) const override {
+        if (hint == SH_ToolTip_WakeUpDelay && qobject_cast<const QAbstractButton*>(widget) &&
+            !widget->isEnabled() && !widget->toolTip().isEmpty()) {
+            return kUnavailableActionToolTipDelayMs;
+        }
+        return QProxyStyle::styleHint(hint, option, widget, return_data);
+    }
 
     void polish(QPalette& palette) override {
         QProxyStyle::polish(palette);
