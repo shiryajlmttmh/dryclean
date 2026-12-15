@@ -22,6 +22,8 @@ class ShopTests : public QObject {
 
 private slots:
     void manages_people_equipment_and_stock();
+    void saves_operation_history();
+    void validates_operation_records();
     void accepts_plans_completes_and_issues_orders();
     void reports_missing_resources_and_stale_plans();
     void separates_incompatible_items_and_respects_stock();
@@ -78,18 +80,83 @@ void ShopTests::manages_people_equipment_and_stock() {
     updated_material.set_name("Чистящий состав");
     updated_material.set_services({ServiceType::DryCleaning, ServiceType::WetCleaning});
     shop.update_material(updated_material, fixture.admin);
-    shop.restock_material(material, kRestockAmount, fixture.admin);
-    shop.write_off_material(material, kStockWriteOff, fixture.admin);
+    shop.restock_material(material, kRestockAmount, fixture.admin, kOrderTime);
+    shop.write_off_material(material, kStockWriteOff, fixture.admin, kOrderTime);
     QCOMPARE(shop.materials().get(material).stock(), kMaterialStock + kRestockAmount - kStockWriteOff);
     QCOMPARE(shop.find_materials("ЧИСТЯЩИЙ", MaterialOrder::ByName).size(), std::size_t{1});
     QVERIFY(shop.find_materials("несуществующий", MaterialOrder::ByStock).empty());
     QVERIFY_THROWS_EXCEPTION(OutOfStockException, shop.write_off_material(material, kMaterialStock + kRestockAmount,
-                                                                          fixture.admin));
+                                                                          fixture.admin, kOrderTime));
     shop.remove_material(material, fixture.admin);
     shop.save_all();
     QVERIFY(!shop.is_dirty());
     shop.load_all();
     QVERIFY(shop.materials().empty());
+}
+
+void ShopTests::saves_operation_history() {
+    ShopFixture fixture;
+    auto& shop = fixture.shop;
+    const Id technician = shop.add_employee(test_employee("technician", EmployeeRole::Administrator), fixture.admin);
+    const Id worker = shop.add_employee(test_employee("worker", EmployeeRole::Operator), fixture.admin);
+    const Id machine = fixture.add_machine();
+    const Id material = fixture.add_material();
+    shop.service_machine(machine, technician, kOrderTime);
+    shop.restock_material(material, kRestockAmount, worker, kOrderTime);
+    shop.write_off_material(material, kStockWriteOff, fixture.admin, kOrderTime);
+    QVERIFY_THROWS_EXCEPTION(OutOfStockException, shop.write_off_material(material, kMaterialStock + kRestockAmount,
+                                                                        worker, kOrderTime));
+    QVERIFY(!shop.employee_removal_block(technician, fixture.admin).empty());
+    QVERIFY(!shop.employee_removal_block(worker, fixture.admin).empty());
+    shop.save_all();
+    shop.load_all();
+    const auto& maintenance = shop.machines().get(machine).maintenance_history();
+    QCOMPARE(maintenance.size(), std::size_t{1});
+    QCOMPARE(maintenance.front().employee_id(), technician);
+    QVERIFY(maintenance.front().timestamp() == kOrderTime);
+    const auto& history = shop.materials().get(material).stock_history();
+    QCOMPARE(history.size(), std::size_t{2});
+    QCOMPARE(history.front().employee_id(), worker);
+    QCOMPARE(history.front().change(), kRestockAmount);
+    QCOMPARE(history.back().change(), -kStockWriteOff);
+    QVERIFY(!history.back().from_plan());
+}
+
+void ShopTests::validates_operation_records() {
+    ShopFixture fixture;
+    const Id material = fixture.add_material();
+    const Id machine = fixture.add_machine();
+    const auto rejects_truncated_record = [](const auto& value) {
+        std::ostringstream stream;
+        stream << value;
+        const auto line = stream.str();
+        std::istringstream input(line.substr(0, line.rfind(' ')));
+        auto restored = value;
+        return !(input >> restored);
+    };
+    QVERIFY(rejects_truncated_record(fixture.shop.machines().get(machine)));
+    QVERIFY(rejects_truncated_record(fixture.shop.materials().get(material)));
+    Batch batch({1}, machine, ServiceType::DryCleaning, kItemWeight, kItemWeight / kMachineCapacity,
+                kOrderTime, add_hours(kOrderTime, 1.0), fixture.admin, kOrderTime);
+    QVERIFY(rejects_truncated_record(batch));
+
+    const MaintenanceRecord maintenance(fixture.admin, kOrderTime);
+    const StockRecord stock(fixture.admin, kOrderTime, -kStockWriteOff, true);
+    QVERIFY(rejects_truncated_record(maintenance));
+    QVERIFY(rejects_truncated_record(stock));
+    std::stringstream records;
+    records << maintenance << '\n' << stock;
+    MaintenanceRecord saved_maintenance;
+    StockRecord saved_stock;
+    QVERIFY(records >> saved_maintenance >> saved_stock);
+    QVERIFY(saved_maintenance == maintenance);
+    QVERIFY(saved_stock == stock);
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, MaintenanceRecord(0, kOrderTime));
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, StockRecord(0, kOrderTime, kRestockAmount, false));
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, StockRecord(fixture.admin, kOrderTime, 0.0, false));
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, StockRecord(fixture.admin, kOrderTime, kRestockAmount, true));
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, batch.start(fixture.admin, add_hours(kOrderTime, -1.0)));
+    QVERIFY(!batch.started_at());
 }
 
 void ShopTests::accepts_plans_completes_and_issues_orders() {
@@ -154,6 +221,12 @@ void ShopTests::accepts_plans_completes_and_issues_orders() {
     shop.load_all();
     QCOMPARE(shop.orders().get(order).history().size(), std::size_t{4});
     QCOMPARE(shop.items().get(item_id).completed_batches().size(), std::size_t{2});
+    QVERIFY(shop.batches().get(first_id).created_at() == kOrderTime);
+    const auto& history = shop.materials().get(material).stock_history();
+    QCOMPARE(history.size(), std::size_t{2});
+    QVERIFY(history.front().from_plan());
+    QCOMPARE(history.front().employee_id(), fixture.admin);
+    QCOMPARE(history.front().change(), -2.0 * kMaterialConsumption * kItemWeight);
 }
 
 void ShopTests::reports_missing_resources_and_stale_plans() {
@@ -202,7 +275,7 @@ void ShopTests::separates_incompatible_items_and_respects_stock() {
     wrong_schedule.batches.back().planned_ready_at = add_hours(wrong_schedule.batches.back().planned_ready_at, kOverdueDelay);
     QVERIFY_THROWS_EXCEPTION(PlanningException, shop.validate_plan(wrong_schedule, kOrderTime));
 
-    shop.write_off_material(material, kMaterialStock, fixture.admin);
+    shop.write_off_material(material, kMaterialStock, fixture.admin, kOrderTime);
     const auto unavailable = shop.build_plan(kOrderTime, fixture.admin);
     QVERIFY(unavailable.batches.empty());
     QCOMPARE(unavailable.unplaced.size(), std::size_t{2});

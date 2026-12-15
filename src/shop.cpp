@@ -612,7 +612,7 @@ void DryCleaningShop::service_machine(Id machine_id, Id acting_employee, TimePoi
         throw InvalidInputException("maintenance", "сначала завершите все партии машины");
     }
     Repository<Machine> copy = machines_;
-    copy.get(machine_id).complete_maintenance();
+    copy.get(machine_id).complete_maintenance(acting_employee, now);
     machines_.swap(copy);
     publish();
 }
@@ -679,10 +679,18 @@ bool DryCleaningShop::has_employee_records(Id employee_id) const {
                std::any_of(order.history().begin(), order.history().end(),
                            [employee_id](const StatusRecord& record) { return record.employee_id() == employee_id; });
     });
-    return in_orders || std::any_of(batches_.begin(), batches_.end(), [employee_id](const Batch& batch) {
-               return batch.created_by() == employee_id || batch.started_by() == employee_id ||
-                      batch.completed_by() == employee_id;
-           });
+    if (in_orders) return true;
+    const auto by_employee = [employee_id](const auto& record) { return record.employee_id() == employee_id; };
+    for (const Machine& machine : machines_) {
+        if (std::ranges::any_of(machine.maintenance_history(), by_employee)) return true;
+    }
+    for (const Material& material : materials_) {
+        if (std::ranges::any_of(material.stock_history(), by_employee)) return true;
+    }
+    return std::ranges::any_of(batches_, [employee_id](const Batch& batch) {
+        return batch.created_by() == employee_id || batch.started_by() == employee_id ||
+               batch.completed_by() == employee_id;
+    });
 }
 
 std::string DryCleaningShop::employee_removal_block(Id employee_id, Id acting_employee) const {
@@ -694,7 +702,7 @@ std::string DryCleaningShop::employee_removal_block(Id employee_id, Id acting_em
         return "Назначьте другого администратора, чтобы удалить эту учётную запись.";
     }
     if (has_employee_records(employee_id)) {
-        return "Нельзя удалить сотрудника, указанного в заказе или партии.";
+        return "Сотрудник указан в заказах, партиях, истории ТО или складских операций.";
     }
     return {};
 }
@@ -821,10 +829,13 @@ void DryCleaningShop::update_material(const Material& material, Id acting_employ
     publish();
 }
 
-void DryCleaningShop::restock_material(Id material_id, double amount, Id acting_employee) {
+void DryCleaningShop::restock_material(Id material_id, double amount, Id acting_employee, TimePoint now) {
     begin_mutation(acting_employee, Permission::ManageStock);
     Material updated = materials_.get(material_id);
-    updated.add_stock(amount);
+    if (!(amount > 0.0)) {
+        throw InvalidInputException("amount", "количество пополнения должно быть больше нуля");
+    }
+    updated.change_stock({acting_employee, now, amount, false});
     updated.validate();
     Repository<Material> copy = materials_;
     replace_by_id(copy, updated);
@@ -832,13 +843,13 @@ void DryCleaningShop::restock_material(Id material_id, double amount, Id acting_
     publish();
 }
 
-void DryCleaningShop::write_off_material(Id material_id, double amount, Id acting_employee) {
+void DryCleaningShop::write_off_material(Id material_id, double amount, Id acting_employee, TimePoint now) {
     begin_mutation(acting_employee, Permission::ManageStock);
     if (!(amount > 0.0)) {
         throw InvalidInputException("amount", "количество списания должно быть больше нуля");
     }
     Material updated = materials_.get(material_id);
-    updated.write_off(amount);
+    updated.change_stock({acting_employee, now, -amount, false});
     updated.validate();
     Repository<Material> copy = materials_;
     replace_by_id(copy, updated);
@@ -1342,7 +1353,7 @@ std::vector<Id> DryCleaningShop::confirm_plan(const Plan& plan, Id acting_employ
     std::map<Id, double> consumption;
     for (const PlannedBatch& planned : verified) {
         Batch batch(planned.item_ids, planned.machine_id, planned.service_type, planned.total_weight_kg,
-                    planned.fill_ratio, planned.planned_start_at, planned.planned_ready_at, acting_employee);
+                    planned.fill_ratio, planned.planned_start_at, planned.planned_ready_at, acting_employee, now);
         const Id batch_id = batches.add(std::move(batch));
         created.push_back(batch_id);
         for (const Id item_id : planned.item_ids) {
@@ -1360,7 +1371,7 @@ std::vector<Id> DryCleaningShop::confirm_plan(const Plan& plan, Id acting_employ
         machine.set_free_at(planned.planned_ready_at);
     }
     for (const auto& entry : consumption) {
-        materials.get(entry.first).write_off(entry.second);
+        materials.get(entry.first).change_stock({acting_employee, now, -entry.second, true});
     }
     const FinishingHours finishing = [this](const Item& item, const Order& order) {
         return finishing_hours(item, order);
@@ -1379,6 +1390,7 @@ std::vector<Id> DryCleaningShop::confirm_plan(const Plan& plan, Id acting_employ
 std::string DryCleaningShop::batch_start_block(Id batch_id, TimePoint now) const {
     const Batch& batch = batches_.get(batch_id);
     if (batch.status() != BatchStatus::Scheduled) return "Партия уже была запущена.";
+    if (now < batch.created_at()) return "Запуск раньше создания партии. Проверьте часы.";
     for (const Batch& other : batches_) {
         if (other.machine_id() != batch.machine_id()) continue;
         if (other.status() == BatchStatus::InProgress) {
@@ -1444,7 +1456,7 @@ void DryCleaningShop::apply_batch_event(const Batch& updated) {
 }
 
 void DryCleaningShop::validate_references() const {
-    check_references(clients_, items_, orders_, batches_, employees_, machines_);
+    check_references(clients_, items_, orders_, batches_, employees_, machines_, materials_);
 }
 
 void DryCleaningShop::check_batch(const Batch& batch, const Repository<Item>& items,
@@ -1504,8 +1516,22 @@ void DryCleaningShop::check_batch(const Batch& batch, const Repository<Item>& it
 void DryCleaningShop::check_references(const Repository<Client>& clients, const Repository<Item>& items,
                                        const Repository<Order>& orders, const Repository<Batch>& batches,
                                        const Repository<Employee>& employees,
-                                       const Repository<Machine>& machines) const {
+                                       const Repository<Machine>& machines,
+                                       const Repository<Material>& materials) const {
     check_employees(employees);
+    const auto missing_employee = [&employees](const auto& record) {
+        return !employees.contains(record.employee_id());
+    };
+    for (const Machine& machine : machines) {
+        if (std::ranges::any_of(machine.maintenance_history(), missing_employee)) {
+            throw InvalidInputException("employee", "в истории ТО указан неизвестный сотрудник");
+        }
+    }
+    for (const Material& material : materials) {
+        if (std::ranges::any_of(material.stock_history(), missing_employee)) {
+            throw InvalidInputException("employee", "в истории склада указан неизвестный сотрудник");
+        }
+    }
     check_clients(clients, orders);
     check_orders(clients, items, orders, batches, employees);
     check_items(items, orders, batches);
@@ -1578,7 +1604,7 @@ DryCleaningShop::Snapshot DryCleaningShop::read_snapshot(Generation generation) 
     check_suggestions(snapshot.suggestions);
     try {
         check_references(snapshot.clients, snapshot.items, snapshot.orders, snapshot.batches,
-                         snapshot.employees, snapshot.machines);
+                         snapshot.employees, snapshot.machines, snapshot.materials);
     } catch (const InvalidInputException& error) {
         throw IntegrityException(error.what());
     }

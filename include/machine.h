@@ -3,7 +3,9 @@
 #include <compare>
 #include <iosfwd>
 #include <string>
+#include <vector>
 
+#include "maintenance_record.h"
 #include "types.h"
 
 class Machine {
@@ -21,7 +23,8 @@ public:
     Hours maintenance_remaining() const noexcept;
     void set_maintenance_interval(Hours hours);
     void reserve_work(Hours hours);
-    void complete_maintenance() noexcept;
+    const std::vector<MaintenanceRecord>& maintenance_history() const noexcept;
+    void complete_maintenance(Id employee_id, TimePoint now);
 
     void set_id(Id id) noexcept;
     void set_name(std::string name);
@@ -48,4 +51,5 @@ private:
     TimePoint free_at_{};
     Hours maintenance_interval_ = 0.0;
     Hours hours_since_maintenance_ = 0.0;
+    std::vector<MaintenanceRecord> maintenance_history_;
 };

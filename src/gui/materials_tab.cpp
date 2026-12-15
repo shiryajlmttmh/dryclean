@@ -1,5 +1,6 @@
 #include "gui/materials_tab.h"
 
+#include <QStyle>
 #include <QTabBar>
 #include <QHeaderView>
 #include <QVBoxLayout>
@@ -11,6 +12,7 @@
 
 #include "display.h"
 #include "gui/helpers.h"
+#include "gui/history_dialog.h"
 #include "gui/material_dialog.h"
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"
@@ -103,6 +105,8 @@ void MaterialsTab::fill(TableWidget* table) {
 }
 
 void MaterialsTab::add_extra_actions(QHBoxLayout* actions, Id id) {
+    add_row_icon_action(actions, style()->standardIcon(QStyle::SP_FileDialogDetailedView),
+                        QStringLiteral("История материала"), [this, id] { show_stock_history(this, shop_, id); });
     const auto permission_block = is_allowed()
         ? QString() : QStringLiteral("У вашей роли нет прав на изменение остатков.");
     const auto write_off_block = permission_block.isEmpty() && shop_.materials().get(id).stock() <= 0.0
@@ -153,7 +157,9 @@ void MaterialsTab::change_stock(Id id, const QString& title, const QString& prom
 void MaterialsTab::restock(Id id) {
     if (!check_action_permission(this, shop_, employee_id_, Permission::ManageStock)) return;
     change_stock(id, QStringLiteral("Пополнение склада"), QStringLiteral("Сколько добавить (%1):"),
-                 [this](Id material_id, double amount) { shop_.restock_material(material_id, amount, employee_id_); });
+                 [this](Id material_id, double amount) {
+                     shop_.restock_material(material_id, amount, employee_id_, qt_convert::now());
+                 });
 }
 
 void MaterialsTab::write_off(Id id) {
@@ -164,5 +170,7 @@ void MaterialsTab::write_off(Id id) {
         return;
     }
     change_stock(id, QStringLiteral("Списание со склада"), QStringLiteral("Сколько списать (%1):"),
-                 [this](Id material_id, double amount) { shop_.write_off_material(material_id, amount, employee_id_); });
+                 [this](Id material_id, double amount) {
+                     shop_.write_off_material(material_id, amount, employee_id_, qt_convert::now());
+                 });
 }

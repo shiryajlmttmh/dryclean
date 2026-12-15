@@ -113,8 +113,8 @@ public:
 
     Id add_material(Material material, Id acting_employee);
     void update_material(const Material& material, Id acting_employee);
-    void restock_material(Id material_id, double amount, Id acting_employee);
-    void write_off_material(Id material_id, double amount, Id acting_employee);
+    void restock_material(Id material_id, double amount, Id acting_employee, TimePoint now);
+    void write_off_material(Id material_id, double amount, Id acting_employee, TimePoint now);
     void remove_material(Id material_id, Id acting_employee);
     std::vector<Material> find_materials(const std::string& query, MaterialOrder order) const;
 
@@ -149,7 +149,8 @@ private:
                         const Plan& plan) const;
     void check_references(const Repository<Client>& clients, const Repository<Item>& items,
                           const Repository<Order>& orders, const Repository<Batch>& batches,
-                          const Repository<Employee>& employees, const Repository<Machine>& machines) const;
+                          const Repository<Employee>& employees, const Repository<Machine>& machines,
+                          const Repository<Material>& materials) const;
     void check_batch(const Batch& batch, const Repository<Item>& items, const Repository<Order>& orders,
                      const Repository<Machine>& machines, const Repository<Employee>& employees) const;
     void validate_references() const;

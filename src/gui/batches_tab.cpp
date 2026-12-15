@@ -1,5 +1,6 @@
 #include "gui/batches_tab.h"
 
+#include <QStyle>
 #include <QComboBox>
 #include <QSignalBlocker>
 #include <QTabBar>
@@ -12,6 +13,7 @@
 
 #include "display.h"
 #include "gui/helpers.h"
+#include "gui/history_dialog.h"
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"
 
@@ -129,10 +131,6 @@ void BatchesTab::refresh() {
     table_->set_empty_text(shop_.batches().empty()
         ? QStringLiteral("Партий пока нет. Они появятся после подтверждения плана.")
         : QStringLiteral("Для выбранного фильтра партий нет."));
-    const bool has_unfinished = std::any_of(shown.begin(), shown.end(), [](const Batch* batch) {
-        return batch->status() != BatchStatus::Completed;
-    });
-    table_->setColumnHidden(table_->actions_column(), !has_unfinished);
     table_->reset_rows(static_cast<int>(shown.size()));
     const int current_year = local_date_time(forecast_.now).date().year();
     int row = 0;
@@ -168,10 +166,12 @@ void BatchesTab::fill_row(int row, const Batch& batch, int current_year) {
                                           .arg(format_batch_time(batch.expected_ready_at(), current_year)));
     }
     set_cell(table_, row, BatchStatusName, qt_convert::text(display_name(status)));
-    if (table_->isColumnHidden(table_->actions_column()) || status == BatchStatus::Completed) return;
-
     const Id id = batch.id();
     auto* actions = make_row_actions(table_, row, id);
+    add_row_icon_action(actions, style()->standardIcon(QStyle::SP_FileDialogDetailedView),
+                        QStringLiteral("История партии"), [this, id] { show_batch_history(this, shop_, id); });
+    if (status == BatchStatus::Completed) return;
+
     const bool may_process = has_permission(shop_, employee_id_, Permission::ChangeStatus);
     if (status == BatchStatus::Scheduled) {
         auto* action = add_row_action(actions, QStringLiteral("Начать обработку"), [this, id] { start(id); },

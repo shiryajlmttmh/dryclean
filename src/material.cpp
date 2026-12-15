@@ -9,6 +9,7 @@
 #include "exceptions.h"
 #include "normalize.h"
 #include "record_io.h"
+#include "validation.h"
 
 namespace {
 
@@ -97,6 +98,21 @@ void Material::write_off(double amount) {
     }
 }
 
+const std::vector<StockRecord>& Material::stock_history() const noexcept { return stock_history_; }
+
+void Material::change_stock(const StockRecord& record) {
+    record.validate();
+    if (stock_history_.size() >= kMaxNestedElements) {
+        throw InvalidInputException("stock", "достигнут предел записей складских операций");
+    }
+    if (record.change() > 0.0) {
+        add_stock(record.change());
+    } else {
+        write_off(-record.change());
+    }
+    stock_history_.push_back(record);
+}
+
 double Material::required_for(double weight_kg) const {
     if (!std::isfinite(weight_kg) || weight_kg <= 0.0) {
         throw InvalidInputException("weight_kg", "масса должна быть больше нуля");
@@ -112,6 +128,7 @@ void Material::validate() const {
     check_stock(stock_);
     check_consumption(consumption_per_kg_);
     check_services(services_);
+    for (const auto& record : stock_history_) record.validate();
 }
 
 bool Material::operator==(const Material& other) const noexcept { return id_ == other.id_; }
@@ -128,6 +145,10 @@ std::ostream& operator<<(std::ostream& os, const Material& material) {
     writer.put_count(material.services_.size());
     for (const ServiceType service : material.services_) {
         writer.put_token(to_string(service));
+    }
+    writer.put_count(material.stock_history_.size());
+    for (const StockRecord& record : material.stock_history_) {
+        write_stock_record(writer, record);
     }
     return os << writer.str();
 }
@@ -147,5 +168,9 @@ std::istream& operator>>(std::istream& is, Material& material) {
             }
         }
         value.set_services(std::move(services));
+        const auto changes = reader.get_count();
+        for (std::size_t i = 0; i < changes; ++i) {
+            value.stock_history_.push_back(read_stock_record(reader));
+        }
     });
 }

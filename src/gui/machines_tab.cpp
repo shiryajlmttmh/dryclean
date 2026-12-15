@@ -30,6 +30,7 @@
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"
 #include "gui/helpers.h"
+#include "gui/history_dialog.h"
 
 namespace {
 
@@ -282,6 +283,8 @@ void MachinesTab::refresh_history() { emit forecast_changed(); }
 void MachinesTab::add_extra_actions(QHBoxLayout* actions, Id id) {
     const auto history_icon = style()->standardIcon(QStyle::SP_FileDialogDetailedView);
     add_row_icon_action(actions, history_icon, QStringLiteral("Занятость машины"), [this, id] { show_history(id); });
+    add_row_icon_action(actions, style()->standardIcon(QStyle::SP_FileDialogInfoView),
+                        QStringLiteral("История ТО"), [this, id] { show_maintenance_history(this, shop_, id); });
 
     QString unavailable;
     if (!is_allowed()) {

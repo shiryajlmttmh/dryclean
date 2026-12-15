@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "stock_record.h"
 #include "types.h"
 
 class Material {
@@ -27,6 +28,8 @@ public:
     void set_services(std::set<ServiceType> services);
     void add_stock(double amount);
     void write_off(double amount);
+    const std::vector<StockRecord>& stock_history() const noexcept;
+    void change_stock(const StockRecord& record);
 
     double required_for(double weight_kg) const;
     bool is_used_for(ServiceType service) const noexcept;
@@ -45,4 +48,5 @@ private:
     double stock_ = 0.0;
     double consumption_per_kg_ = 0.0;
     std::vector<ServiceType> services_;
+    std::vector<StockRecord> stock_history_;
 };

@@ -27,6 +27,8 @@ add_library(core STATIC
     src/suggestion.cpp
     src/validation.cpp
     src/status_record.cpp
+    src/maintenance_record.cpp
+    src/stock_record.cpp
     src/order.cpp
     src/batch.cpp
     src/storage.cpp
@@ -47,6 +49,7 @@ add_library(gui OBJECT
     src/gui/login_dialog.cpp
     src/gui/startup.cpp
     src/gui/main_window.cpp
+    src/gui/history_dialog.cpp
     src/gui/client_dialog.cpp
     src/gui/item_dialog.cpp
     src/gui/order_dialog.cpp
@@ -68,6 +71,7 @@ add_library(gui OBJECT
     include/gui/login_dialog.h
     include/gui/startup.h
     include/gui/main_window.h
+    include/gui/history_dialog.h
     include/gui/client_dialog.h
     include/gui/item_dialog.h
     include/gui/order_dialog.h

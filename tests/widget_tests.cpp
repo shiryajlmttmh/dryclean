@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QProxyStyle>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
@@ -309,13 +310,44 @@ void WidgetTests::displays_the_machine_calendar_and_issues_a_completed_order() {
     const auto order = fixture.shop.accept_order({client, {test_item()}, false}, fixture.admin, past);
     const auto plan = fixture.shop.build_plan(past, fixture.admin);
     const auto batch = fixture.shop.confirm_plan(plan, fixture.admin, past).front();
-    fixture.shop.start_batch(batch, fixture.admin, past);
+    const Id worker = fixture.shop.add_employee(test_employee("operator", EmployeeRole::Operator), fixture.admin);
+    fixture.shop.start_batch(batch, worker, past);
     fixture.shop.complete_batch(batch, fixture.admin, fixture.shop.batches().get(batch).planned_ready_at());
 
     MainWindow window(fixture.shop, fixture.admin);
     window.show();
     auto* tabs = window.findChild<QTabWidget*>();
     QVERIFY(tabs);
+    auto* batches = find_tab(*tabs, QStringLiteral("Партии"));
+    QVERIFY(batches);
+    auto* filter = batches->findChild<QTabBar*>();
+    QVERIFY(filter);
+    filter->setCurrentIndex(1);
+    handle_dialog<QDialog>([](QDialog& dialog) {
+        const auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 3);
+        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Партия создана"));
+        QCOMPARE(table->item(1, 1)->text(), QStringLiteral("Обработка начата"));
+        QCOMPARE(table->item(2, 1)->text(), QStringLiteral("Завершение подтверждено"));
+        QCOMPARE(table->item(0, 2)->toolTip(), QString::fromUtf8(kAdminLogin));
+        QCOMPARE(table->item(1, 2)->toolTip(), QStringLiteral("operator"));
+        QCOMPARE(table->item(2, 2)->toolTip(), QString::fromUtf8(kAdminLogin));
+        QVERIFY(click(dialog, QStringLiteral("Закрыть")));
+    });
+    QVERIFY(click(*batches, QStringLiteral("История партии")));
+    auto* stock = find_tab(*tabs, QStringLiteral("Склад"));
+    QVERIFY(stock);
+    handle_dialog<QDialog>([](QDialog& dialog) {
+        const auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 1);
+        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Списание по плану"));
+        QCOMPARE(table->item(0, 2)->toolTip(), QString::fromUtf8(kAdminLogin));
+        QCOMPARE(table->item(0, 3)->text().toDouble(), kMaterialConsumption * kItemWeight);
+        QVERIFY(click(dialog, QStringLiteral("Закрыть")));
+    });
+    QVERIFY(click(*stock, QStringLiteral("История материала")));
     auto* equipment = find_tab(*tabs, QStringLiteral("Оборудование"));
     QVERIFY(equipment);
     QVERIFY(click(*equipment, QStringLiteral("Занятость машины")));
@@ -395,6 +427,16 @@ void WidgetTests::manages_stock_staff_and_equipment_from_the_tabs() {
     handle_dialog<QInputDialog>(set_amount);
     QVERIFY(click(*stock, QStringLiteral("Списать")));
     QCOMPARE(fixture.shop.materials().get(material).stock(), 0.0);
+    handle_dialog<QDialog>([kStockAdjustment](QDialog& dialog) {
+        const auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 2);
+        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Пополнение"));
+        QCOMPARE(table->item(1, 1)->text(), QStringLiteral("Ручное списание"));
+        QCOMPARE(table->item(1, 3)->text().toDouble(), kStockAdjustment);
+        QVERIFY(click(dialog, QStringLiteral("Закрыть")));
+    });
+    QVERIFY(click(*stock, QStringLiteral("История материала")));
     answer_message(QMessageBox::Yes);
     QVERIFY(click(*stock, QStringLiteral("Удалить запись №%1").arg(material)));
     QVERIFY(fixture.shop.materials().empty());
@@ -468,6 +510,14 @@ void WidgetTests::manages_stock_staff_and_equipment_from_the_tabs() {
     QCOMPARE(fixture.shop.machines().get(machine).name(), std::string("Машина новая"));
     answer_message(QMessageBox::Yes);
     QVERIFY(click(*equipment, QStringLiteral("Выполнить ТО")));
+    handle_dialog<QDialog>([](QDialog& dialog) {
+        const auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 1);
+        QCOMPARE(table->item(0, 2)->toolTip(), QString::fromUtf8(kAdminLogin));
+        QVERIFY(click(dialog, QStringLiteral("Закрыть")));
+    });
+    QVERIFY(click(*equipment, QStringLiteral("История ТО")));
     answer_message(QMessageBox::Yes);
     QVERIFY(click(*equipment, QStringLiteral("Удалить запись №%1").arg(machine)));
     QVERIFY(fixture.shop.machines().empty());

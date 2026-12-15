@@ -9,6 +9,7 @@
 #include "exceptions.h"
 #include "normalize.h"
 #include "record_io.h"
+#include "validation.h"
 
 namespace {
 
@@ -65,7 +66,15 @@ void Machine::reserve_work(Hours hours) {
     hours_since_maintenance_ += hours;
 }
 
-void Machine::complete_maintenance() noexcept { hours_since_maintenance_ = 0.0; }
+const std::vector<MaintenanceRecord>& Machine::maintenance_history() const noexcept { return maintenance_history_; }
+
+void Machine::complete_maintenance(Id employee_id, TimePoint now) {
+    if (maintenance_history_.size() >= kMaxNestedElements) {
+        throw InvalidInputException("maintenance", "достигнут предел записей ТО");
+    }
+    maintenance_history_.emplace_back(employee_id, now);
+    hours_since_maintenance_ = 0.0;
+}
 
 void Machine::set_id(Id id) noexcept { id_ = id; }
 
@@ -99,6 +108,9 @@ bool Machine::can_process(ServiceType service) const noexcept { return type_ == 
 bool Machine::is_free_at(TimePoint moment) const noexcept { return free_at_ <= moment; }
 
 void Machine::validate() const {
+    for (const auto& record : maintenance_history_) {
+        record.validate();
+    }
     require_text("name", name_);
     check_type(type_);
     check_capacity(capacity_kg_);
@@ -122,6 +134,10 @@ std::ostream& operator<<(std::ostream& os, const Machine& machine) {
     writer.put_time(machine.free_at_);
     writer.put_double(machine.maintenance_interval_);
     writer.put_double(machine.hours_since_maintenance_);
+    writer.put_count(machine.maintenance_history_.size());
+    for (const MaintenanceRecord& record : machine.maintenance_history_) {
+        write_maintenance_record(writer, record);
+    }
     return os << writer.str();
 }
 
@@ -134,5 +150,9 @@ std::istream& operator>>(std::istream& is, Machine& machine) {
         value.free_at_ = reader.get_time();
         value.maintenance_interval_ = reader.get_double();
         value.hours_since_maintenance_ = reader.get_double();
+        const auto count = reader.get_count();
+        for (std::size_t i = 0; i < count; ++i) {
+            value.maintenance_history_.push_back(read_maintenance_record(reader));
+        }
     });
 }

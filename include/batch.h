@@ -12,7 +12,8 @@ class Batch {
 public:
     Batch() = default;
     Batch(std::vector<Id> item_ids, Id machine_id, ServiceType service_type, double total_weight_kg,
-          double fill_ratio, TimePoint planned_start_at, TimePoint planned_ready_at, Id created_by);
+          double fill_ratio, TimePoint planned_start_at, TimePoint planned_ready_at, Id created_by,
+          TimePoint created_at);
 
     Id id() const noexcept;
     const std::vector<Id>& item_ids() const noexcept;
@@ -27,6 +28,7 @@ public:
     TimePoint expected_ready_at() const noexcept;
     TimePoint occupied_until() const noexcept;
     Id created_by() const noexcept;
+    TimePoint created_at() const noexcept;
     BatchStatus status() const noexcept;
     BatchStatus status_at(TimePoint now) const noexcept;
     std::optional<TimePoint> started_at() const noexcept;
@@ -57,6 +59,7 @@ private:
     TimePoint planned_start_at_{};
     TimePoint planned_ready_at_{};
     Id created_by_ = 0;
+    TimePoint created_at_{};
     std::optional<TimePoint> started_at_;
     std::optional<Id> started_by_;
     std::optional<TimePoint> completed_at_;

@@ -4,7 +4,6 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QFrame>
 #include <QCloseEvent>
 #include <QHBoxLayout>
@@ -29,6 +28,7 @@
 #include "gui/batches_tab.h"
 #include "gui/employees_tab.h"
 #include "gui/helpers.h"
+#include "gui/history_dialog.h"
 #include "gui/machines_tab.h"
 #include "gui/materials_tab.h"
 #include "gui/order_dialog.h"
@@ -50,15 +50,11 @@ constexpr double kNoDiscount = 0.0;
 constexpr int kStatusRightMargin = 16;
 constexpr int kStatusMessageDurationMs = 5000;
 constexpr int kOrderFilterGroupGap = 6;
-constexpr int kOrderHistoryWidth = 580;
-constexpr int kOrderHistoryHeight = 320;
 constexpr int kClockRefreshMs = 30000;
 constexpr int kPopupRefreshRetryMs = 250;
 constexpr const char* kStatusSeparator = "   |   ";
 
 const auto kReadyLateText = QStringLiteral("Готов с опозданием");
-
-enum OrderHistoryColumn { HistoryTimestamp, HistoryStatus, HistoryEmployee };
 
 enum ClientColumn { ClientId, ClientName, ClientPhone, ClientDiscount, ClientOrders, ClientColumnCount };
 
@@ -393,29 +389,7 @@ void MainWindow::show_order_items(Id id) {
 }
 
 void MainWindow::show_order_history(Id id) {
-    QDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("История заказа №%1").arg(id));
-    dialog.resize(kOrderHistoryWidth, kOrderHistoryHeight);
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* table = new TableWidget({QStringLiteral("Дата и время"), QStringLiteral("Статус"),
-                                   QStringLiteral("Сотрудник")}, &dialog);
-    table->set_text_columns({HistoryEmployee});
-    const auto& history = shop_.orders().get(id).history();
-    table->reset_rows(static_cast<int>(history.size()));
-    int row = 0;
-    for (const StatusRecord& record : history) {
-        set_time_cell(table, row, HistoryTimestamp, record.timestamp());
-        set_cell(table, row, HistoryStatus, qt_convert::text(display_name(record.status())));
-        set_cell(table, row, HistoryEmployee, qt_convert::text(shop_.employees().get(record.employee_id()).name()));
-        ++row;
-    }
-    table->finish_rows();
-    layout->addWidget(table);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-    buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("Закрыть"));
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.exec();
+    show_order_events(this, shop_, id);
 }
 
 void MainWindow::mark_order_ready(Id id) {

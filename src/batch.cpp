@@ -17,7 +17,8 @@ constexpr double kMaxFillRatio = 1.0;
 }
 
 Batch::Batch(std::vector<Id> item_ids, Id machine_id, ServiceType service_type, double total_weight_kg,
-             double fill_ratio, TimePoint planned_start_at, TimePoint planned_ready_at, Id created_by)
+             double fill_ratio, TimePoint planned_start_at, TimePoint planned_ready_at, Id created_by,
+             TimePoint created_at)
     : item_ids_(std::move(item_ids)),
       machine_id_(machine_id),
       service_type_(service_type),
@@ -25,7 +26,8 @@ Batch::Batch(std::vector<Id> item_ids, Id machine_id, ServiceType service_type, 
       fill_ratio_(fill_ratio),
       planned_start_at_(planned_start_at),
       planned_ready_at_(planned_ready_at),
-      created_by_(created_by) {
+      created_by_(created_by),
+      created_at_(created_at) {
     validate();
 }
 
@@ -55,6 +57,8 @@ TimePoint Batch::occupied_until() const noexcept { return completed_at_.value_or
 
 Id Batch::created_by() const noexcept { return created_by_; }
 
+TimePoint Batch::created_at() const noexcept { return created_at_; }
+
 BatchStatus Batch::status() const noexcept {
     if (completed_at_) return BatchStatus::Completed;
     return started_at_ ? BatchStatus::InProgress : BatchStatus::Scheduled;
@@ -81,6 +85,9 @@ void Batch::start(Id employee_id, TimePoint now) {
         throw InvalidInputException("status", "партия уже была запущена");
     }
     check_nonzero_id("employee_id", employee_id);
+    if (now < created_at_) {
+        throw InvalidInputException("now", "запуск партии раньше её создания");
+    }
     started_at_ = now;
     started_by_ = employee_id;
 }
@@ -124,6 +131,9 @@ void Batch::validate() const {
     if (started_at_.has_value() != started_by_.has_value()) {
         throw InvalidInputException("started_at", "для запуска нужны время и сотрудник");
     }
+    if (started_at_ && *started_at_ < created_at_) {
+        throw InvalidInputException("started_at", "запуск партии раньше её создания");
+    }
     if (started_by_) check_nonzero_id("started_by", *started_by_);
     if (completed_at_.has_value() != completed_by_.has_value() || (completed_at_ && !started_at_)) {
         throw InvalidInputException("completed_at", "для завершения запущенной партии нужны время и сотрудник");
@@ -152,6 +162,7 @@ std::ostream& operator<<(std::ostream& os, const Batch& batch) {
     writer.put_time(batch.planned_start_at_);
     writer.put_time(batch.planned_ready_at_);
     writer.put_id(batch.created_by_);
+    writer.put_time(batch.created_at_);
     writer.put_optional_time(batch.started_at_);
     writer.put_optional_id(batch.started_by_);
     writer.put_optional_time(batch.completed_at_);
@@ -173,6 +184,7 @@ std::istream& operator>>(std::istream& is, Batch& batch) {
         value.planned_start_at_ = reader.get_time();
         value.planned_ready_at_ = reader.get_time();
         value.created_by_ = reader.get_id();
+        value.created_at_ = reader.get_time();
         value.started_at_ = reader.get_optional_time();
         value.started_by_ = reader.get_optional_id();
         value.completed_at_ = reader.get_optional_time();
