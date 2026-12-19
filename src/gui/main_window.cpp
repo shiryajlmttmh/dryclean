@@ -22,8 +22,8 @@
 #include <array>
 #include <algorithm>
 
-#include "display.h"
-#include "exceptions.h"
+#include "utils/display.h"
+#include "exceptions/exceptions.h"
 #include "gui/client_dialog.h"
 #include "gui/batches_tab.h"
 #include "gui/employees_tab.h"
@@ -38,7 +38,7 @@
 #include "gui/table_tab.h"
 #include "gui/table_utils.h"
 #include "gui/suggestions.h"
-#include "normalize.h"
+#include "utils/normalize.h"
 
 namespace {
 

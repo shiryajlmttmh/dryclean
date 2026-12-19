@@ -20,15 +20,15 @@
 #include <iterator>
 #include <utility>
 
-#include "display.h"
-#include "exceptions.h"
+#include "utils/display.h"
+#include "exceptions/exceptions.h"
 #include "gui/enum_combo.h"
 #include "gui/helpers.h"
 #include "gui/qt_convert.h"
 #include "gui/suggestions.h"
 #include "gui/table_utils.h"
-#include "item_catalog.h"
-#include "shop.h"
+#include "services/item_catalog.h"
+#include "services/shop.h"
 
 namespace {
 

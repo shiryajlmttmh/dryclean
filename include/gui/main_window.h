@@ -3,7 +3,7 @@
 #include <QMainWindow>
 #include <vector>
 
-#include "shop.h"
+#include "services/shop.h"
 
 class QCloseEvent;
 class QButtonGroup;

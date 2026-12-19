@@ -7,7 +7,7 @@
 #include <QFormLayout>
 #include <QLineEdit>
 
-#include "display.h"
+#include "utils/display.h"
 #include "gui/helpers.h"
 #include "gui/qt_convert.h"
 

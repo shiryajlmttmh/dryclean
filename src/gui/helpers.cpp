@@ -10,8 +10,8 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-#include "exceptions.h"
-#include "display.h"
+#include "exceptions/exceptions.h"
+#include "utils/display.h"
 #include "gui/qt_convert.h"
 
 namespace {

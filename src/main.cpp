@@ -7,7 +7,7 @@
 #include "gui/main_window.h"
 #include "gui/qt_convert.h"
 #include "gui/startup.h"
-#include "shop.h"
+#include "services/shop.h"
 
 namespace {
 

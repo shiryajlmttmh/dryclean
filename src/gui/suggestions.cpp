@@ -7,7 +7,7 @@
 #include <algorithm>
 
 #include "gui/qt_convert.h"
-#include "shop.h"
+#include "services/shop.h"
 
 namespace {
 

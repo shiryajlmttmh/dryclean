@@ -2,7 +2,7 @@
 
 #include <functional>
 
-#include "employee.h"
+#include "domain/employee.h"
 #include "gui/apply_dialog.h"
 
 class QComboBox;

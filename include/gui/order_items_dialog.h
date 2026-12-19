@@ -2,7 +2,7 @@
 
 #include <QDialog>
 
-#include "shop.h"
+#include "services/shop.h"
 
 class QLabel;
 class TableWidget;

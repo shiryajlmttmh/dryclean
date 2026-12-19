@@ -9,7 +9,7 @@
 #include <optional>
 #include <string>
 
-#include "types.h"
+#include "domain/types.h"
 
 namespace qt_convert {
 

@@ -3,7 +3,7 @@
 #include <functional>
 
 #include "gui/apply_dialog.h"
-#include "machine.h"
+#include "domain/machine.h"
 
 class QComboBox;
 class QDoubleSpinBox;

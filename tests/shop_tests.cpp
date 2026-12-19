@@ -2,9 +2,9 @@
 #include <fstream>
 #include <sstream>
 
-#include "exceptions.h"
-#include "normalize.h"
-#include "password.h"
+#include "exceptions/exceptions.h"
+#include "utils/normalize.h"
+#include "security/password.h"
 #include "shop_fixture.h"
 
 namespace {

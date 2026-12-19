@@ -8,7 +8,7 @@
 
 #include "gui/enum_combo.h"
 #include "gui/qt_convert.h"
-#include "password.h"
+#include "security/password.h"
 
 EmployeeDialog::EmployeeDialog(const DryCleaningShop& shop, const QString& title, const Employee& initial, Apply apply, QWidget* parent)
     : ApplyDialog(title, parent), initial_(initial), apply_(std::move(apply)) {

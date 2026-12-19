@@ -12,30 +12,36 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 add_library(core STATIC
-    src/password.cpp
-    src/types.cpp
-    src/pricing.cpp
-    src/services.cpp
-    src/exceptions.cpp
-    src/normalize.cpp
-    src/record_io.cpp
-    src/client.cpp
-    src/employee.cpp
-    src/material.cpp
-    src/machine.cpp
-    src/item.cpp
-    src/suggestion.cpp
-    src/validation.cpp
-    src/status_record.cpp
-    src/maintenance_record.cpp
-    src/stock_record.cpp
-    src/order.cpp
-    src/batch.cpp
-    src/storage.cpp
-    src/rules.cpp
-    src/batch_planner.cpp
-    src/shop.cpp
-    src/display.cpp
+    src/security/password.cpp
+    src/domain/types.cpp
+    src/algorithms/pricing.cpp
+    src/services/services.cpp
+    src/exceptions/shop_exception.cpp
+    src/exceptions/invalid_input_exception.cpp
+    src/exceptions/file_format_exception.cpp
+    src/exceptions/out_of_stock_exception.cpp
+    src/exceptions/planning_exception.cpp
+    src/exceptions/integrity_exception.cpp
+    src/exceptions/storage_exception.cpp
+    src/utils/normalize.cpp
+    src/storage/record_io.cpp
+    src/domain/client.cpp
+    src/domain/employee.cpp
+    src/domain/material.cpp
+    src/domain/machine.cpp
+    src/domain/item.cpp
+    src/domain/suggestion.cpp
+    src/services/validation.cpp
+    src/domain/status_record.cpp
+    src/domain/maintenance_record.cpp
+    src/domain/stock_record.cpp
+    src/domain/order.cpp
+    src/domain/batch.cpp
+    src/storage/storage.cpp
+    src/services/rules.cpp
+    src/algorithms/batch_planner.cpp
+    src/services/shop.cpp
+    src/utils/display.cpp
 )
 target_include_directories(core PUBLIC include)
 if(WIN32)

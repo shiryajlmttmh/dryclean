@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "gui/apply_dialog.h"
-#include "material.h"
+#include "domain/material.h"
 
 class QCheckBox;
 class QDoubleSpinBox;

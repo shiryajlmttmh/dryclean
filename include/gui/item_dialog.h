@@ -3,7 +3,7 @@
 #include <QDialog>
 #include <vector>
 
-#include "item.h"
+#include "domain/item.h"
 
 class DryCleaningShop;
 class QComboBox;

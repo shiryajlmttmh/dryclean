@@ -4,7 +4,7 @@
 #include <QWidget>
 #include <initializer_list>
 
-#include "shop.h"
+#include "services/shop.h"
 
 class QDialog;
 class QHBoxLayout;

@@ -10,7 +10,7 @@
 #include <QStringList>
 #include <array>
 
-#include "display.h"
+#include "utils/display.h"
 #include "gui/helpers.h"
 #include "gui/history_dialog.h"
 #include "gui/material_dialog.h"

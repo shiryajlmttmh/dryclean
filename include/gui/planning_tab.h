@@ -3,7 +3,7 @@
 #include <QWidget>
 #include <optional>
 
-#include "shop.h"
+#include "services/shop.h"
 
 class QLabel;
 class QPushButton;

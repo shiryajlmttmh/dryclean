@@ -2,7 +2,7 @@
 
 #include <QStringList>
 
-#include "suggestion.h"
+#include "domain/suggestion.h"
 
 class DryCleaningShop;
 class QLineEdit;

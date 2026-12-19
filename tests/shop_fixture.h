@@ -4,10 +4,10 @@
 #include <stdexcept>
 #include <utility>
 
-#include "display.h"
+#include "utils/display.h"
 #include "gui/qt_convert.h"
-#include "item_catalog.h"
-#include "shop.h"
+#include "services/item_catalog.h"
+#include "services/shop.h"
 
 inline constexpr char kTestPassword[] = "dryclean-test-password";
 inline constexpr char kAdminLogin[] = "test-admin";

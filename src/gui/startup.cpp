@@ -3,9 +3,9 @@
 #include <QMessageBox>
 #include <QPushButton>
 
-#include "exceptions.h"
+#include "exceptions/exceptions.h"
 #include "gui/qt_convert.h"
-#include "shop.h"
+#include "services/shop.h"
 
 namespace {
 

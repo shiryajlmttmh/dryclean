@@ -44,7 +44,14 @@ cmake --build out/build/native --target dryclean
 
 ## Структура проекта
 
-- [`src/`](src/) и [`include/`](include/) - ядро приложения и точка входа [`src/main.cpp`](src/main.cpp).
-- [`src/gui/`](src/gui/) и [`include/gui/`](include/gui/) - графический интерфейс на Qt Widgets.
+- [`src/main.cpp`](src/main.cpp) — точка входа приложения.
+- [`include/domain/`](include/domain/) и [`src/domain/`](src/domain/) — клиенты, сотрудники, изделия, заказы, партии, оборудование и материалы.
+- [`include/services/`](include/services/) и [`src/services/`](src/services/) — операции химчистки, правила обработки и проверка данных.
+- [`include/algorithms/`](include/algorithms/) и [`src/algorithms/`](src/algorithms/) — расчёт стоимости заказа, прогнозирование и планирование партий.
+- [`include/storage/`](include/storage/) и [`src/storage/`](src/storage/) — репозитории, чтение и запись данных.
+- [`include/security/`](include/security/) и [`src/security/`](src/security/) — хеширование и проверка паролей.
+- [`include/exceptions/`](include/exceptions/) и [`src/exceptions/`](src/exceptions/) — исключения приложения.
+- [`include/utils/`](include/utils/) и [`src/utils/`](src/utils/) — нормализация данных и форматирование значений.
+- [`include/gui/`](include/gui/) и [`src/gui/`](src/gui/) — окна, вкладки и диалоги на Qt Widgets.
 - [`tests/`](tests/) - тесты ядра и интерфейса.
 - [`CMakeLists.txt`](CMakeLists.txt) и [`CMakePresets.json`](CMakePresets.json) - конфигурация сборки.

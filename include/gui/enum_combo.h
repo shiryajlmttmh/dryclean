@@ -4,7 +4,7 @@
 #include <QString>
 #include <initializer_list>
 
-#include "display.h"
+#include "utils/display.h"
 
 template <typename Enum>
 void fill_enum_combo(QComboBox* box, std::initializer_list<Enum> values) {

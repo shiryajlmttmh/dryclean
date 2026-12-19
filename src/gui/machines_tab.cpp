@@ -25,7 +25,7 @@
 #include <memory>
 #include <utility>
 
-#include "display.h"
+#include "utils/display.h"
 #include "gui/machine_dialog.h"
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"

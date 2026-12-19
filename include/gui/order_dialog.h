@@ -4,7 +4,7 @@
 #include <optional>
 #include <vector>
 
-#include "shop.h"
+#include "services/shop.h"
 
 class QCheckBox;
 class QComboBox;

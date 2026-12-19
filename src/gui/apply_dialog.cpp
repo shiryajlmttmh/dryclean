@@ -6,7 +6,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-#include "exceptions.h"
+#include "exceptions/exceptions.h"
 #include "gui/helpers.h"
 #include "gui/qt_convert.h"
 

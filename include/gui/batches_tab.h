@@ -2,7 +2,7 @@
 
 #include <QWidget>
 
-#include "shop.h"
+#include "services/shop.h"
 
 class QTabBar;
 class QComboBox;

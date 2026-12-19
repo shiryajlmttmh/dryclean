@@ -5,7 +5,7 @@
 #include <optional>
 #include <vector>
 
-#include "shop.h"
+#include "services/shop.h"
 
 inline constexpr int kStretch = 1;
 

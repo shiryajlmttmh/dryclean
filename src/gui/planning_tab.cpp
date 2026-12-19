@@ -15,7 +15,7 @@
 #include <array>
 #include <utility>
 
-#include "display.h"
+#include "utils/display.h"
 #include "gui/helpers.h"
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"

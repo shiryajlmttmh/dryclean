@@ -7,10 +7,10 @@
 #include <cmath>
 #include <vector>
 
-#include "display.h"
+#include "utils/display.h"
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"
-#include "shop.h"
+#include "services/shop.h"
 
 namespace {
 

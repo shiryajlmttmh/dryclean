@@ -3,7 +3,7 @@
 #include <array>
 #include <algorithm>
 
-#include "display.h"
+#include "utils/display.h"
 #include "gui/employee_dialog.h"
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"

@@ -10,7 +10,7 @@
 #include <optional>
 #include <vector>
 
-#include "types.h"
+#include "domain/types.h"
 
 class QEvent;
 class QHBoxLayout;

@@ -13,14 +13,14 @@
 #include <algorithm>
 #include <array>
 
-#include "display.h"
-#include "exceptions.h"
+#include "utils/display.h"
+#include "exceptions/exceptions.h"
 #include "gui/enum_combo.h"
 #include "gui/item_dialog.h"
 #include "gui/helpers.h"
 #include "gui/qt_convert.h"
 #include "gui/table_utils.h"
-#include "normalize.h"
+#include "utils/normalize.h"
 
 namespace {
 
