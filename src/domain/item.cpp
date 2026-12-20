@@ -48,7 +48,7 @@ void check_optional_text(const char* field_name, const std::string& value) {
     }
 }
 
-void check_services(const std::vector<ServiceType>& services) {
+void check_services(const std::vector<ServiceType>& services, bool allow_legacy_combination = false) {
     if (services.empty() || services.size() > kMaxNestedElements) {
         throw InvalidInputException("services", "задайте последовательность допустимых услуг");
     }
@@ -56,6 +56,11 @@ void check_services(const std::vector<ServiceType>& services) {
     for (ServiceType type : services) {
         if (!is_valid(type)) {
             throw InvalidInputException("services", "задайте последовательность допустимых услуг");
+        }
+        if (!allow_legacy_combination && std::ranges::any_of(used, [type](ServiceType previous) {
+                return Item::services_conflict(previous, type);
+            })) {
+            throw InvalidInputException("services", "выведение пятен должно быть единственной услугой для изделия");
         }
         if (!used.insert(type).second) {
             throw InvalidInputException("services", "каждую услугу можно добавить к изделию только один раз");
@@ -192,6 +197,10 @@ bool Item::services_completed() const noexcept { return completed_batches_.size(
 
 bool Item::is_last_service() const noexcept { return completed_batches_.size() + 1 >= services_.size(); }
 
+bool Item::services_conflict(ServiceType first, ServiceType second) noexcept {
+    return first != second && (first == ServiceType::StainRemoval || second == ServiceType::StainRemoval);
+}
+
 void Item::set_services(std::vector<ServiceType> services) {
     if (is_batched() || !completed_batches_.empty()) {
         throw InvalidInputException("services", "нельзя менять услуги изделия в обработке");
@@ -251,7 +260,8 @@ std::size_t Item::tag_index() const {
 }
 
 void Item::validate() const {
-    check_services(services_);
+    // Сохраняем состав ранее принятых заказов. При изменении услуг действует новое правило.
+    check_services(services_, order_id_ != 0);
     if (completed_batches_.size() > services_.size()) {
         throw InvalidInputException("services", "некорректная последовательность услуг");
     }

@@ -338,6 +338,11 @@ void ItemDialog::remove_defect(QListWidgetItem* item) {
 }
 
 QString ItemDialog::service_block(ServiceType service) const {
+    for (const Stage& stage : stages_) {
+        if (Item::services_conflict(stage.service, service)) {
+            return QStringLiteral("«Выведение пятен» можно выбрать только как единственную услугу для изделия.");
+        }
+    }
     if (shop_.service(service).is_applicable(service_item_)) return {};
     if (service == ServiceType::StainRemoval) {
         return QStringLiteral("Добавьте пятно на шаге «Состояние».");
@@ -360,7 +365,7 @@ void ItemDialog::refresh_stages() {
         const QSignalBlocker blocker(service_box_);
         const auto previous = service_box_->currentData();
         service_box_->clear();
-        int first_applicable = kNoApplicableService;
+        int preferred_index = kNoApplicableService;
         for (ServiceType type : kServiceChoices) {
             if (std::ranges::find(stages_, type, &Stage::service) != stages_.end()) continue;
             const auto blocked = service_block(type);
@@ -369,12 +374,11 @@ void ItemDialog::refresh_stages() {
             const int index = service_box_->count();
             service_box_->addItem(label, static_cast<int>(type));
             service_box_->setItemData(index, blocked, Qt::ToolTipRole);
-            if (blocked.isEmpty() && first_applicable < 0) first_applicable = index;
+            if (blocked.isEmpty() && (preferred_index < 0 || previous == static_cast<int>(type))) {
+                preferred_index = index;
+            }
         }
-        const int previous_index = service_box_->findData(previous);
-        if (previous_index >= 0) service_box_->setCurrentIndex(previous_index);
-        else if (first_applicable >= 0) service_box_->setCurrentIndex(first_applicable);
-        else if (service_box_->count() > 0) service_box_->setCurrentIndex(0);
+        if (preferred_index >= 0) service_box_->setCurrentIndex(preferred_index);
     }
     refresh_service_choice();
 

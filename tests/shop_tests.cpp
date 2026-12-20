@@ -375,11 +375,16 @@ void ShopTests::quotes_specialized_services() {
     const auto finish = test_item();
     auto stained = test_item();
     stained.add_defect({StainClass::Special, "Краска", "", 4.0});
-    stained.set_services({ServiceType::StainRemoval, ServiceType::DryCleaning});
+    stained.set_services({ServiceType::StainRemoval});
+    for (ServiceType cleaning : {ServiceType::DryCleaning, ServiceType::WetCleaning, ServiceType::Leather}) {
+        QVERIFY_THROWS_EXCEPTION(InvalidInputException, stained.set_services({cleaning, ServiceType::StainRemoval}));
+        QVERIFY_THROWS_EXCEPTION(InvalidInputException, stained.set_services({ServiceType::StainRemoval, cleaning}));
+    }
     const auto stain_quote = shop.quote_order({client, {stained}, false}, kOrderTime);
-    const auto dry_quote = shop.quote_order({client, {finish}, false}, kOrderTime);
-    QVERIFY(stain_quote.total_cost > dry_quote.total_cost);
-    QVERIFY(stain_quote.nominal_hours > dry_quote.nominal_hours);
+    QCOMPARE(stain_quote.total_cost, 31.5); // (15 за услугу + 20 за пятно) со скидкой 10 %.
+    const auto combined = shop.quote_order({client, {finish, stained}, false}, kOrderTime);
+    QCOMPARE(combined.total_cost, 90.0);
+    QVERIFY(combined.nominal_hours > stain_quote.nominal_hours);
 
     auto leather = test_item();
     leather.set_material("кожа");

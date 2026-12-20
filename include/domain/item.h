@@ -41,6 +41,7 @@ public:
     ServiceType service_type() const noexcept;
     const std::vector<ServiceType>& services() const noexcept;
     const std::vector<Id>& completed_batches() const noexcept;
+    static bool services_conflict(ServiceType first, ServiceType second) noexcept;
     void set_services(std::vector<ServiceType> services);
     void complete_service();
     bool services_completed() const noexcept;

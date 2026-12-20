@@ -104,6 +104,8 @@ private slots:
     void signs_in_and_configures_the_initial_account();
     void recovers_a_damaged_snapshot_at_startup();
     void edits_condition_and_service_order();
+    void separates_stain_removal_from_cleaning_data();
+    void separates_stain_removal_from_cleaning();
     void accepts_an_order_through_the_dialog();
     void refreshes_tabs_and_confirms_a_plan();
     void manages_customers_from_the_main_window();
@@ -197,6 +199,42 @@ void WidgetTests::edits_condition_and_service_order() {
     QCOMPARE(dialog.result(), int(QDialog::Accepted));
     QCOMPARE(dialog.item().defects().size(), std::size_t{1});
     QCOMPARE(dialog.item().services().size(), std::size_t{2});
+}
+
+void WidgetTests::separates_stain_removal_from_cleaning_data() {
+    QTest::addColumn<QString>("material");
+    QTest::addColumn<ServiceType>("cleaning");
+    QTest::newRow("dry") << QStringLiteral("хлопок") << ServiceType::DryCleaning;
+    QTest::newRow("wet") << QStringLiteral("хлопок") << ServiceType::WetCleaning;
+    QTest::newRow("leather") << QStringLiteral("кожа") << ServiceType::Leather;
+    QTest::newRow("fur") << QStringLiteral("натуральный мех") << ServiceType::Leather;
+}
+
+void WidgetTests::separates_stain_removal_from_cleaning() {
+    QFETCH(QString, material);
+    QFETCH(ServiceType, cleaning);
+    ShopFixture fixture;
+    auto item = test_item();
+    item.set_material(material.toStdString());
+    item.set_services({cleaning});
+    item.add_defect({StainClass::Light, "Кофе", "", 2.0});
+    ItemDialog dialog(fixture.shop, item, QStringLiteral("Изделие"));
+    QVERIFY(click(dialog, QStringLiteral("Далее")));
+    QVERIFY(click(dialog, QStringLiteral("Далее")));
+    auto* page = dialog.findChild<QStackedWidget*>()->currentWidget();
+    auto* services = page->findChild<QComboBox*>();
+    QVERIFY(services);
+    services->setCurrentIndex(services->findData(static_cast<int>(ServiceType::StainRemoval)));
+    QVERIFY(!click(dialog, QStringLiteral("Добавить этап")));
+    QVERIFY(click(dialog, QStringLiteral("Удалить этап")));
+    QVERIFY(click(dialog, QStringLiteral("Добавить этап")));
+    services->setCurrentIndex(services->findData(static_cast<int>(cleaning)));
+    QVERIFY(services->currentIndex() >= 0);
+    QVERIFY(!click(dialog, QStringLiteral("Добавить этап")));
+    QVERIFY(click(dialog, QStringLiteral("Готово")));
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    QCOMPARE(dialog.item().services().size(), std::size_t{1});
+    QCOMPARE(dialog.item().service_type(), ServiceType::StainRemoval);
 }
 
 void WidgetTests::accepts_an_order_through_the_dialog() {
