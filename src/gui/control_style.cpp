@@ -4,7 +4,10 @@
 #include <QApplication>
 #include <QIcon>
 #include <QImage>
+#include <QKeyEvent>
 #include <QPainter>
+#include <QPushButton>
+#include <QToolButton>
 #include <QProxyStyle>
 #include <QStyleOption>
 #include <utility>
@@ -61,6 +64,26 @@ void paint_frame(QPainter* painter, const QRect& rect, const QPalette& palette, 
                              kFrameRadius, kFrameRadius);
     painter->restore();
 }
+
+class ButtonEnterFilter final : public QObject {
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject* target, QEvent* event) override {
+        if (event->type() != QEvent::KeyPress) return false;
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() != Qt::Key_Return && key->key() != Qt::Key_Enter) return false;
+        if (key->modifiers() & ~Qt::KeypadModifier) return false;
+
+        auto* button = qobject_cast<QAbstractButton*>(target);
+        if (!button || !button->hasFocus() || !button->isEnabled()) return false;
+        if (!qobject_cast<QPushButton*>(button) && !qobject_cast<QToolButton*>(button)) return false;
+
+        event->accept();
+        if (!key->isAutoRepeat()) button->click();
+        return true;
+    }
+};
 
 class ControlStyle final : public QProxyStyle {
 public:
@@ -185,4 +208,5 @@ void ControlStyleOwner::install(QApplication& app) {
     if (style_) return;
     style_ = new ControlStyle(app.style());
     app.setStyle(style_.data());
+    app.installEventFilter(new ButtonEnterFilter(&app));
 }

@@ -96,6 +96,14 @@ void check_clients(const Repository<Client>& clients, const Repository<Order>& o
     }
 }
 
+void validate_draft_item(const Item& item) {
+    if (item.id() != 0 || item.order_id() != 0 || item.batch_id() != 0 || !item.tag().empty() ||
+        !item.completed_batches().empty()) {
+        throw InvalidInputException("items", "изделие черновика не должно иметь служебных полей");
+    }
+    item.validate();
+}
+
 struct OrderProgress {
     std::size_t batched = 0;
     bool all_completed = true;
@@ -105,16 +113,17 @@ struct OrderProgress {
 OrderProgress check_order_items(const Order& order, const Repository<Item>& items,
                                 const Repository<Batch>& batches, std::set<std::string>& tags) {
     OrderProgress progress;
-    std::size_t position = 0;
+    std::size_t previous_index = 0;
     for (const Id item_id : order.item_ids()) {
-        ++position;
         const Item* item = items.find_by_id(item_id);
         if (item == nullptr || item->order_id() != order.id()) {
             throw IntegrityException("изделие заказа отсутствует или принадлежит другому заказу");
         }
-        if (item->tag() != Item::make_tag(order.id(), position)) {
-            throw IntegrityException("метка изделия не соответствует заказу и номеру");
+        const auto index = item->tag_index();
+        if (index <= previous_index) {
+            throw IntegrityException("нарушен порядок меток изделий заказа");
         }
+        previous_index = index;
         if (!tags.insert(item->tag()).second) {
             throw IntegrityException("повторяющаяся метка изделия");
         }
@@ -882,11 +891,7 @@ OrderQuote DryCleaningShop::quote_order(const OrderDraft& draft, TimePoint now) 
     OrderQuote quote;
     quote.discount = client.discount();
     for (const Item& item : draft.items) {
-        if (item.id() != 0 || item.order_id() != 0 || item.batch_id() != 0 || !item.tag().empty() ||
-            !item.completed_batches().empty()) {
-            throw InvalidInputException("items", "изделие черновика не должно иметь служебных полей");
-        }
-        item.validate();
+        validate_draft_item(item);
         quote.item_costs.push_back(item_cost(item, draft.urgent, client.discount()));
         quote.item_durations.push_back(item_duration(item, draft.urgent));
     }
@@ -934,15 +939,45 @@ Id DryCleaningShop::accept_order(const OrderDraft& draft, Id acting_employee, Ti
     return order_id;
 }
 
+const Order& DryCleaningShop::editable_order(Id order_id) const {
+    if (!is_order_editable(order_id)) {
+        throw InvalidInputException("order", "состав заказа можно менять только до передачи в обработку");
+    }
+    return orders_.get(order_id);
+}
+
+Id DryCleaningShop::add_item(Id order_id, Item item, Id acting_employee) {
+    begin_mutation(acting_employee, Permission::AcceptOrders);
+    Order order = editable_order(order_id);
+    if (order.item_ids().size() >= kMaxNestedElements) {
+        throw InvalidInputException("items", "слишком много изделий в заказе");
+    }
+    validate_draft_item(item);
+    const auto index = items_.get(order.item_ids().back()).tag_index() + 1;
+    item.set_order_id(order_id);
+    item.set_tag(Item::make_tag(order_id, index));
+    auto items = items_;
+    const Id id = items.add(std::move(item));
+    order.add_item_id(id);
+    commit_items(std::move(order), items, &items.get(id));
+    return id;
+}
+
+void DryCleaningShop::remove_item(Id item_id, Id acting_employee) {
+    begin_mutation(acting_employee, Permission::AcceptOrders);
+    Order order = editable_order(items_.get(item_id).order_id());
+    order.remove_item_id(item_id);
+    auto items = items_;
+    items.remove(item_id);
+    commit_items(std::move(order), items, nullptr);
+}
+
 void DryCleaningShop::update_item(const Item& item, Id acting_employee) {
     begin_mutation(acting_employee, Permission::AcceptOrders);
     const Item& current = items_.get(item.id());
-    const Order& order = orders_.get(current.order_id());
+    const Order& order = editable_order(current.order_id());
     if (item.order_id() != current.order_id() || item.tag() != current.tag() || item.batch_id() != current.batch_id()) {
         throw InvalidInputException("item", "служебные поля изделия менять нельзя");
-    }
-    if (!is_order_editable(order.id())) {
-        throw InvalidInputException("item", "изделие можно менять, только пока заказ не поставлен в обработку");
     }
 
     Item updated = current;
@@ -961,26 +996,29 @@ void DryCleaningShop::update_item(const Item& item, Id acting_employee) {
     }
     updated.validate();
 
+    auto items = items_;
+    replace_by_id(items, updated);
+    commit_items(order, items, &updated);
+}
+
+void DryCleaningShop::commit_items(Order order, Repository<Item>& items, const Item* changed_item) {
     double total = 0.0;
     Hours nominal = 0.0;
     for (const Id id : order.item_ids()) {
-        const Item& member = id == updated.id() ? updated : items_.get(id);
+        const Item& member = items.get(id);
         total += item_cost(member, order.is_urgent(), order.discount_snapshot());
         nominal = std::max(nominal, item_duration(member, order.is_urgent()));
     }
 
-    Order changed = order;
-    changed.set_total_cost(Service::round_money(total));
-    changed.set_deadline(deadline_for(order.created_at(), nominal));
-    changed.set_planned_ready_at(std::nullopt);
-    changed.validate();
+    order.set_total_cost(Service::round_money(total));
+    order.set_deadline(deadline_for(order.created_at(), nominal));
+    order.set_planned_ready_at(std::nullopt);
+    order.validate();
 
-    Repository<Item> items = items_;
-    Repository<Order> orders = orders_;
-    replace_by_id(items, updated);
-    replace_by_id(orders, changed);
+    auto orders = orders_;
+    replace_by_id(orders, order);
     auto suggestions = suggestions_;
-    remember_item(suggestions, updated);
+    if (changed_item) remember_item(suggestions, *changed_item);
     items_.swap(items);
     orders_.swap(orders);
     suggestions_.swap(suggestions);

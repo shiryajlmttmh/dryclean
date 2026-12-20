@@ -1,5 +1,6 @@
 #include "domain/item.h"
 
+#include <charconv>
 #include <cmath>
 #include <algorithm>
 #include <set>
@@ -234,6 +235,19 @@ std::string Item::make_tag(Id order_id, std::size_t index) {
     }
     return std::format("{}{:0{}}{}{:0{}}", kTagPrefix, order_id, kTagOrderWidth,
                        kTagSeparator, index, kTagIndexWidth);
+}
+
+std::size_t Item::tag_index() const {
+    const auto separator = tag_.find(kTagSeparator);
+    if (separator != std::string::npos) {
+        std::size_t index = 0;
+        const auto end = tag_.data() + tag_.size();
+        const auto result = std::from_chars(tag_.data() + separator + 1, end, index);
+        if (result.ec == std::errc{} && result.ptr == end && index > 0 && tag_ == make_tag(order_id_, index)) {
+            return index;
+        }
+    }
+    throw IntegrityException("метка изделия не соответствует заказу и номеру");
 }
 
 void Item::validate() const {

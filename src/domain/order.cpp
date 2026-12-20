@@ -116,6 +116,20 @@ void Order::add_item_id(Id item_id) {
     item_ids_.push_back(item_id);
 }
 
+void Order::remove_item_id(Id item_id) {
+    if (status_ != OrderStatus::Accepted) {
+        throw InvalidInputException("status", "состав заказа нельзя менять после начала обработки");
+    }
+    const auto it = std::find(item_ids_.begin(), item_ids_.end(), item_id);
+    if (it == item_ids_.end()) {
+        throw InvalidInputException("item_id", "изделие не входит в заказ");
+    }
+    if (item_ids_.size() == 1) {
+        throw InvalidInputException("items", "в заказе должно остаться хотя бы одно изделие");
+    }
+    item_ids_.erase(it);
+}
+
 void Order::set_deadline(TimePoint deadline) {
     if (deadline < created_at_) {
         throw InvalidInputException("deadline", "срок выдачи не может быть раньше создания заказа");

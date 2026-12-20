@@ -10,6 +10,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QProxyStyle>
@@ -18,6 +19,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
+#include <QVBoxLayout>
 #include <algorithm>
 #include <fstream>
 
@@ -107,6 +109,7 @@ private slots:
     void manages_customers_from_the_main_window();
     void displays_the_machine_calendar_and_issues_a_completed_order();
     void manages_stock_staff_and_equipment_from_the_tabs();
+    void activates_focused_buttons_with_enter();
     void sorts_and_copies_table_cells();
 };
 
@@ -203,7 +206,7 @@ void WidgetTests::accepts_an_order_through_the_dialog() {
     auto* client_choice = dialog.findChild<QComboBox*>();
     QVERIFY(client_choice);
     client_choice->setCurrentIndex(client_choice->findData(QVariant::fromValue(client)));
-    handle_dialog<ItemDialog>([](ItemDialog& item) {
+    const auto fill_item = [](ItemDialog& item) {
         auto* pages = item.findChild<QStackedWidget*>();
         QVERIFY(pages);
         auto* page = pages->currentWidget();
@@ -218,12 +221,29 @@ void WidgetTests::accepts_an_order_through_the_dialog() {
         QVERIFY(click(item, QStringLiteral("Далее")));
         QVERIFY(click(item, QStringLiteral("Добавить этап")));
         QVERIFY(click(item, QStringLiteral("Готово")));
-    });
+    };
+    handle_dialog<ItemDialog>(fill_item);
     QVERIFY(click(dialog, QStringLiteral("Добавить изделие")));
     QVERIFY(click(dialog, QStringLiteral("Принять заказ")));
     const auto id = dialog.accepted_order_id();
     QVERIFY(id != 0);
     QCOMPARE(fixture.shop.orders().get(id).client_id(), client);
+
+    OrderItemsDialog items(fixture.shop, fixture.admin, id);
+    const auto* table = items.findChild<QTableWidget*>();
+    QVERIFY(table);
+    const auto remove = QStringLiteral("Удалить изделие %1").arg(qt_convert::text(Item::make_tag(id, 1)));
+    QVERIFY(!click(items, remove));
+    handle_dialog<ItemDialog>(fill_item);
+    QVERIFY(click(items, QStringLiteral("Добавить изделие")));
+    QCOMPARE(table->rowCount(), 2);
+    answer_message(QMessageBox::No);
+    QVERIFY(click(items, remove));
+    QCOMPARE(table->rowCount(), 2);
+    answer_message(QMessageBox::Yes);
+    QVERIFY(click(items, remove));
+    QCOMPARE(table->rowCount(), 1);
+    QCOMPARE(fixture.shop.orders().get(id).item_ids().size(), std::size_t{1});
 }
 
 void WidgetTests::refreshes_tabs_and_confirms_a_plan() {
@@ -254,6 +274,17 @@ void WidgetTests::refreshes_tabs_and_confirms_a_plan() {
     QVERIFY(QMetaObject::invokeMethod(planning, "confirm"));
     QCOMPARE(fixture.shop.orders().get(id).status(), OrderStatus::InProgress);
     QVERIFY(!fixture.shop.batches().empty());
+    auto* batches = find_tab(*tabs, QStringLiteral("Партии"));
+    QVERIFY(batches);
+    QApplication::processEvents();
+    auto* table = batches->findChild<QTableWidget*>();
+    QVERIFY(table);
+    auto* panel = table->cellWidget(0, table->columnCount() - 1);
+    QVERIFY(panel);
+    const auto buttons = panel->findChildren<QToolButton*>();
+    QCOMPARE(buttons.size(), 2);
+    QCOMPARE(buttons.last()->accessibleName(), QStringLiteral("История партии"));
+    QVERIFY(buttons.first()->geometry().right() < buttons.last()->geometry().left());
     QVERIFY(QMetaObject::invokeMethod(&window, "save"));
     QVERIFY(!fixture.shop.is_dirty());
     QVERIFY(window.close());
@@ -523,6 +554,34 @@ void WidgetTests::manages_stock_staff_and_equipment_from_the_tabs() {
     QVERIFY(fixture.shop.machines().empty());
 }
 
+void WidgetTests::activates_focused_buttons_with_enter() {
+    QDialog dialog;
+    QVBoxLayout layout(&dialog);
+    QPushButton save(QStringLiteral("Сохранить"));
+    save.setDefault(true);
+    QToolButton action;
+    action.setFocusPolicy(Qt::StrongFocus);
+    layout.addWidget(&save);
+    layout.addWidget(&action);
+    QSignalSpy saves(&save, &QPushButton::clicked);
+    QSignalSpy actions(&action, &QToolButton::clicked);
+    dialog.show();
+    save.setFocus();
+    QTRY_VERIFY(save.hasFocus());
+    QTest::keyClick(&save, Qt::Key_Tab);
+    QVERIFY(action.hasFocus());
+    QTest::keyClick(&action, Qt::Key_Return);
+    QCOMPARE(actions.count(), 1);
+    QTest::keyClick(&action, Qt::Key_Enter, Qt::KeypadModifier);
+    QCOMPARE(actions.count(), 2);
+    QTest::keyClick(&action, Qt::Key_Space);
+    QCOMPARE(actions.count(), 3);
+    QCOMPARE(saves.count(), 0);
+    save.setFocus();
+    QTest::keyClick(&save, Qt::Key_Return);
+    QCOMPARE(saves.count(), 1);
+}
+
 void WidgetTests::sorts_and_copies_table_cells() {
     TableWidget table({QStringLiteral("Название"), QStringLiteral("Остаток")}, nullptr, true);
     table.set_text_columns({0});
@@ -537,9 +596,26 @@ void WidgetTests::sorts_and_copies_table_cells() {
     auto* actions = make_row_actions(&table, 0, 1);
     bool edited = false;
     add_edit_action(actions, QStringLiteral("Изменить"), [&edited] { edited = true; });
+    auto* menu = add_more_actions(actions, QStringLiteral("Ещё"));
+    menu->addAction(QStringLiteral("История"));
+    auto* second_menu = add_more_actions(make_row_actions(&table, 1, 2), QStringLiteral("Ещё"));
     table.finish_rows();
-    QVERIFY(click(table, QStringLiteral("Изменить")));
+    QApplication::processEvents();
+    table.setCurrentCell(0, 0);
+    table.setFocus();
+    QTest::keyClick(&table, Qt::Key_Return);
+    auto* edit = qobject_cast<QToolButton*>(QApplication::focusWidget());
+    QVERIFY(edit);
+    QTest::keyClick(edit, Qt::Key_Return);
     QVERIFY(edited);
+    QTest::keyClick(edit, Qt::Key_Tab);
+    auto* more = qobject_cast<QToolButton*>(QApplication::focusWidget());
+    QVERIFY(more && more->menu() == menu);
+    QCOMPARE(more->geometry().right(), second_menu->parentWidget()->geometry().right());
+    QSignalSpy opened(menu, &QMenu::aboutToShow);
+    QTimer::singleShot(0, menu, &QMenu::close);
+    QTest::keyClick(more, Qt::Key_Return);
+    QCOMPARE(opened.count(), 1);
 
     auto* header = table.horizontalHeader();
     const auto position = QPoint(header->sectionViewportPosition(1) + header->sectionSize(1) / 2,

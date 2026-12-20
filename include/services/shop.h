@@ -85,6 +85,8 @@ public:
 
     OrderQuote quote_order(const OrderDraft& draft, TimePoint now) const;
     Id accept_order(const OrderDraft& draft, Id acting_employee, TimePoint now);
+    Id add_item(Id order_id, Item item, Id acting_employee);
+    void remove_item(Id item_id, Id acting_employee);
     void update_item(const Item& item, Id acting_employee);
     double calculate_item_cost(Id item_id) const;
     double calculate_order_cost(Id order_id) const;
@@ -125,6 +127,8 @@ private:
     bool has_employee_records(Id employee_id) const;
     Hours finishing_hours(const Item& item, const Order& order) const;
     const Service& applicable_service(ServiceType type, const Item& item) const;
+    const Order& editable_order(Id order_id) const;
+    void commit_items(Order order, Repository<Item>& items, const Item* changed_item);
     double item_cost(const Item& item, bool urgent, double discount) const;
     Hours item_duration(const Item& item, bool urgent) const;
     bool has_unfinished_batch(Id machine_id) const;

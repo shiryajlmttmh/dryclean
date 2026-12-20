@@ -5,6 +5,7 @@
 #include "services/shop.h"
 
 class QLabel;
+class QPushButton;
 class TableWidget;
 
 class OrderItemsDialog : public QDialog {
@@ -15,6 +16,8 @@ public:
 
 private:
     void refresh();
+    void add_item();
+    void remove_item(Id id);
     void edit_item(Id id);
     QString edit_block() const;
 
@@ -22,5 +25,6 @@ private:
     Id employee_id_;
     Id order_id_;
     QLabel* summary_label_;
+    QPushButton* add_button_;
     TableWidget* table_;
 };

@@ -168,17 +168,13 @@ void BatchesTab::fill_row(int row, const Batch& batch, int current_year) {
     set_cell(table_, row, BatchStatusName, qt_convert::text(display_name(status)));
     const Id id = batch.id();
     auto* actions = make_row_actions(table_, row, id);
-    add_row_icon_action(actions, style()->standardIcon(QStyle::SP_FileDialogDetailedView),
-                        QStringLiteral("История партии"), [this, id] { show_batch_history(this, shop_, id); });
-    if (status == BatchStatus::Completed) return;
-
     const bool may_process = has_permission(shop_, employee_id_, Permission::ChangeStatus);
     if (status == BatchStatus::Scheduled) {
         auto* action = add_row_action(actions, QStringLiteral("Начать обработку"), [this, id] { start(id); },
             may_process ? qt_convert::text(shop_.batch_start_block(id, forecast_.now))
                         : QStringLiteral("Для запуска партии нужны права оператора."));
         action->setAccessibleName(QStringLiteral("Начать обработку партии №%1").arg(id));
-    } else {
+    } else if (status != BatchStatus::Completed) {
         QString unavailable;
         if (!may_process) {
             unavailable = QStringLiteral("Для завершения партии нужны права оператора.");
@@ -188,6 +184,8 @@ void BatchesTab::fill_row(int row, const Batch& batch, int current_year) {
         auto* action = add_row_action(actions, QStringLiteral("Завершить партию"), [this, id] { complete(id); }, unavailable);
         action->setAccessibleName(QStringLiteral("Завершить партию №%1").arg(id));
     }
+    add_row_icon_action(actions, style()->standardIcon(QStyle::SP_FileDialogDetailedView),
+                        QStringLiteral("История партии"), [this, id] { show_batch_history(this, shop_, id); });
 }
 
 void BatchesTab::start(Id id) {

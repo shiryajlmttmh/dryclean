@@ -46,6 +46,7 @@ OrderItemsDialog::OrderItemsDialog(DryCleaningShop& shop, Id employee_id, Id ord
     resize(kDialogWidth, kDialogHeight);
 
     summary_label_ = new QLabel(this);
+    add_button_ = new QPushButton(QStringLiteral("Добавить изделие"), this);
     table_ = new TableWidget(make_headers(kItemHeaders), this, true);
     table_->set_text_columns({ItemKind, ItemMaterial});
     table_->set_text_columns({ItemService}, ColumnKind::WideText);
@@ -54,9 +55,11 @@ OrderItemsDialog::OrderItemsDialog(DryCleaningShop& shop, Id employee_id, Id ord
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(summary_label_);
+    layout->addWidget(add_button_, 0, Qt::AlignLeft);
     layout->addWidget(table_, kStretch);
     layout->addWidget(buttons);
 
+    connect(add_button_, &QPushButton::clicked, this, &OrderItemsDialog::add_item);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     refresh();
 }
@@ -78,6 +81,9 @@ void OrderItemsDialog::refresh() {
     const std::optional<Id> selected = selected_id(table_, ItemId);
     const QSignalBlocker blocker(table_);
     const auto unavailable = edit_block();
+    set_action_availability(add_button_, unavailable);
+    const auto remove_block = unavailable.isEmpty() && order.item_ids().size() == 1
+        ? QStringLiteral("В заказе должно остаться хотя бы одно изделие.") : unavailable;
     table_->reset_rows(static_cast<int>(order.item_ids().size()));
     int row = 0;
     std::vector<Id> item_ids = order.item_ids();
@@ -102,13 +108,39 @@ void OrderItemsDialog::refresh() {
         const auto completed = static_cast<qulonglong>(item.completed_batches().size());
         set_sortable_cell(table_, row, ItemProgress, QStringLiteral("%1 из %2").arg(completed).arg(item.services().size()),
                           completed);
-        add_edit_action(make_row_actions(table_, row, id),
+        auto* actions = make_row_actions(table_, row, id);
+        add_edit_action(actions,
                         QStringLiteral("Изменить изделие %1").arg(qt_convert::text(item.tag())),
                         [this, id] { edit_item(id); }, unavailable);
+        add_remove_action(actions, QStringLiteral("Удалить изделие %1").arg(qt_convert::text(item.tag())),
+                          [this, id] { remove_item(id); }, remove_block);
         ++row;
     }
     table_->finish_rows();
     restore_selected_id(table_, ItemId, selected);
+}
+
+void OrderItemsDialog::add_item() {
+    ItemDialog dialog(shop_, Item(), QStringLiteral("Новое изделие"), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    run_guarded(this, [&] {
+        const Id id = shop_.add_item(order_id_, dialog.item(), employee_id_);
+        refresh();
+        restore_selected_id(table_, ItemId, id);
+    });
+}
+
+void OrderItemsDialog::remove_item(Id id) {
+    const auto& item = shop_.items().get(id);
+    if (!confirm(this, QStringLiteral("Удаление изделия"),
+                 QStringLiteral("Удалить изделие «%1» (%2) из заказа?")
+                     .arg(qt_convert::text(item.kind()), qt_convert::text(item.tag())))) {
+        return;
+    }
+    run_guarded(this, [&] { shop_.remove_item(id, employee_id_); });
+    refresh();
 }
 
 void OrderItemsDialog::edit_item(Id id) {

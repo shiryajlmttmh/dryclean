@@ -24,6 +24,7 @@ private slots:
     void manages_people_equipment_and_stock();
     void saves_operation_history();
     void validates_operation_records();
+    void changes_accepted_order_items();
     void accepts_plans_completes_and_issues_orders();
     void reports_missing_resources_and_stale_plans();
     void separates_incompatible_items_and_respects_stock();
@@ -159,6 +160,31 @@ void ShopTests::validates_operation_records() {
     QVERIFY(!batch.started_at());
 }
 
+void ShopTests::changes_accepted_order_items() {
+    ShopFixture fixture;
+    auto& shop = fixture.shop;
+    const Id client = fixture.add_client();
+    const OrderDraft draft{client, {test_item()}, true};
+    const Id order = shop.accept_order(draft, fixture.admin, kOrderTime);
+    const Id first = shop.orders().get(order).item_ids().front();
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.remove_item(first, fixture.admin));
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.add_item(order, shop.items().get(first), fixture.admin));
+
+    const Id second = shop.add_item(order, test_item(), fixture.admin);
+    const auto quote = shop.quote_order({client, {test_item(), test_item()}, true}, kOrderTime);
+    QCOMPARE(shop.orders().get(order).total_cost(), quote.total_cost);
+    QCOMPARE(shop.orders().get(order).deadline(), quote.deadline);
+    shop.remove_item(first, fixture.admin);
+    QVERIFY(!shop.items().find_by_id(first));
+    QCOMPARE(shop.orders().get(order).total_cost(), shop.quote_order(draft, kOrderTime).total_cost);
+    const Id third = shop.add_item(order, test_item(), fixture.admin);
+    shop.save_all();
+    shop.load_all();
+    QCOMPARE(shop.items().get(second).tag(), Item::make_tag(order, 2));
+    QCOMPARE(shop.items().get(third).tag(), Item::make_tag(order, 3));
+    QCOMPARE(shop.orders().get(order).item_ids(), (std::vector<Id>{second, third}));
+}
+
 void ShopTests::accepts_plans_completes_and_issues_orders() {
     ShopFixture fixture;
     auto& shop = fixture.shop;
@@ -196,6 +222,8 @@ void ShopTests::accepts_plans_completes_and_issues_orders() {
     const auto first_id = first_batches.front();
     QVERIFY(!shop.can_remove_machine(dryer));
     QVERIFY(!shop.is_order_editable(order));
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.remove_item(item_id, fixture.admin));
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.add_item(order, test_item(), fixture.admin));
     QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.change_order_status(order, OrderStatus::Ready, fixture.admin,
                                                                             kOrderTime));
     shop.start_batch(first_id, fixture.admin, kOrderTime);

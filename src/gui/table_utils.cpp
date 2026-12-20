@@ -369,7 +369,7 @@ QHBoxLayout* make_row_actions(TableWidget* table, int row, Id id) {
     layout->setContentsMargins(kActionHorizontalMargin, kActionVerticalMargin,
                                kActionHorizontalMargin, kActionVerticalMargin);
     layout->setSpacing(kActionSpacing);
-    layout->setAlignment(Qt::AlignLeft);
+    layout->setAlignment(Qt::AlignRight);
     table->setCellWidget(row, table->actions_column(), panel);
     return layout;
 }

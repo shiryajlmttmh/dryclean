@@ -61,6 +61,7 @@ public:
 
     std::size_t stain_count() const noexcept;
     bool is_batched() const noexcept;
+    std::size_t tag_index() const;
     static std::string make_tag(Id order_id, std::size_t index);
     void validate() const;
 
