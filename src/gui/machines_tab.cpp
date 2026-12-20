@@ -477,7 +477,8 @@ void MachinesTab::fill(TableWidget* table) {
                           machine.capacity_kg(), true);
         const auto& projection = forecast_.machines.at(machine.id());
         const QString availability = projection.awaiting_confirmation ? QStringLiteral("Ожидает подтверждения")
-            : projection.reserved ? projected_time(qt_convert::format_time(projection.available_at), true)
+            : projection.reserved ? projected_time(qt_convert::format_time(projection.available_at),
+                                                   projection.has_scheduled_batches)
                                   : QStringLiteral("Свободна");
         set_sortable_cell(table, row, MachineFreeAt, availability,
                           time_sort_value(projection.reserved ? std::optional(projection.available_at) : std::nullopt));

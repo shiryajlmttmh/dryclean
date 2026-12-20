@@ -20,6 +20,7 @@ struct MachineForecast {
     TimePoint available_at;
     bool reserved = false;
     bool awaiting_confirmation = false;
+    bool has_scheduled_batches = false;
 };
 
 struct OrderForecast {

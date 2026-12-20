@@ -9,6 +9,7 @@
 #include <QGraphicsView>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
@@ -109,6 +110,7 @@ private slots:
     void separates_stain_removal_from_cleaning();
     void accepts_an_order_through_the_dialog();
     void refreshes_tabs_and_confirms_a_plan();
+    void shows_exact_machine_availability_until_another_batch_is_scheduled();
     void manages_customers_from_the_main_window();
     void shows_only_the_selected_clients_orders();
     void displays_the_machine_calendar_and_issues_a_completed_order();
@@ -310,6 +312,17 @@ void WidgetTests::refreshes_tabs_and_confirms_a_plan() {
     QVERIFY(planning);
     tabs->setCurrentWidget(planning);
     QVERIFY(QMetaObject::invokeMethod(planning, "build"));
+    QVERIFY(click(*planning, QStringLiteral("Партия 1")));
+    QApplication::processEvents();
+    QLabel* summary = nullptr;
+    QLabel* item = nullptr;
+    for (auto* label : planning->findChildren<QLabel*>()) {
+        if (!label->isVisible()) continue;
+        if (label->text().contains(QStringLiteral("Загрузка"))) summary = label;
+        if (label->text().contains(QStringLiteral("· заказ №"))) item = label;
+    }
+    QVERIFY(summary && item);
+    QVERIFY(summary->mapTo(planning, QPoint()).y() > item->mapTo(planning, QPoint()).y());
     handle_dialog<QMessageBox>([](QMessageBox& dialog) {
         auto* button = dialog.button(QMessageBox::Ok);
         QVERIFY(button);
@@ -332,6 +345,39 @@ void WidgetTests::refreshes_tabs_and_confirms_a_plan() {
     QVERIFY(QMetaObject::invokeMethod(&window, "save"));
     QVERIFY(!fixture.shop.is_dirty());
     QVERIFY(window.close());
+}
+
+void WidgetTests::shows_exact_machine_availability_until_another_batch_is_scheduled() {
+    ShopFixture fixture;
+    const auto client = fixture.add_client();
+    const auto machine = fixture.add_machine();
+    fixture.add_material();
+    const auto now = qt_convert::now();
+    const auto schedule = [&] {
+        fixture.shop.accept_order({client, {test_item()}, false}, fixture.admin, now);
+        const auto plan = fixture.shop.build_plan(now, fixture.admin);
+        return fixture.shop.confirm_plan(plan, fixture.admin, now).front();
+    };
+    const auto batch = schedule();
+    MainWindow window(fixture.shop, fixture.admin);
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    auto* equipment = find_tab(*tabs, QStringLiteral("Оборудование"));
+    QVERIFY(equipment);
+    auto* table = equipment->findChild<QTableWidget*>();
+    QVERIFY(table && table->rowCount() == 1);
+    const auto availability = [&] { return table->item(0, 4)->text(); };
+    const auto prefix = QStringLiteral("не раньше ");
+    const auto end = fixture.shop.batches().get(batch).planned_ready_at();
+    QCOMPARE(availability(), prefix + qt_convert::format_time(end));
+    fixture.shop.start_batch(batch, fixture.admin, now);
+    QVERIFY(QMetaObject::invokeMethod(&window, "refresh"));
+    QCOMPARE(availability(), qt_convert::format_time(end));
+    schedule();
+    QVERIFY(QMetaObject::invokeMethod(&window, "refresh"));
+    const auto forecast = fixture.shop.forecast_at(now);
+    QCOMPARE(availability(), prefix + qt_convert::format_time(forecast.machines.at(machine).available_at));
+    QVERIFY(fixture.shop.forecast_at(end).machines.at(machine).awaiting_confirmation);
 }
 
 void WidgetTests::manages_customers_from_the_main_window() {

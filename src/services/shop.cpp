@@ -245,6 +245,7 @@ ShopForecast project_machine_queues(const Repository<Batch>& batches, const Repo
             machine.available_at = std::max(machine.available_at, release);
             machine.reserved = machine.reserved || status != BatchStatus::Completed || end > now;
             machine.awaiting_confirmation = machine.awaiting_confirmation || status == BatchStatus::AwaitingConfirmation;
+            machine.has_scheduled_batches = machine.has_scheduled_batches || waiting;
         }
     }
     return forecast;
