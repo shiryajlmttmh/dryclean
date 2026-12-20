@@ -287,8 +287,8 @@ void MachinesTab::add_extra_actions(QHBoxLayout* actions, Id id) {
                         QStringLiteral("История ТО"), [this, id] { show_maintenance_history(this, shop_, id); });
 
     QString unavailable;
-    if (!is_allowed()) {
-        unavailable = QStringLiteral("Для обслуживания машины нужны права администратора.");
+    if (!has_permission(shop_, employee_id_, Permission::ServiceMachines)) {
+        unavailable = QStringLiteral("Выполнять ТО могут оператор и администратор.");
     } else if (!shop_.can_service_machine(id, forecast_.now)) {
         unavailable = QStringLiteral("Сначала завершите все партии машины.");
     }
@@ -301,7 +301,7 @@ QString MachinesTab::removal_block(Id id) const {
 }
 
 void MachinesTab::service_machine(Id id) {
-    if (!check_action_permission(this, shop_, employee_id_, Permission::ManageStaff)) return;
+    if (!check_action_permission(this, shop_, employee_id_, Permission::ServiceMachines)) return;
     if (!shop_.can_service_machine(id, qt_convert::now())) {
         show_action_refusal(this, QStringLiteral("Сначала завершите все партии машины."));
         return;

@@ -617,7 +617,7 @@ bool DryCleaningShop::can_service_machine(Id machine_id, TimePoint now) const {
 }
 
 void DryCleaningShop::service_machine(Id machine_id, Id acting_employee, TimePoint now) {
-    begin_mutation(acting_employee, Permission::ManageStaff);
+    begin_mutation(acting_employee, Permission::ServiceMachines);
     if (!can_service_machine(machine_id, now)) {
         throw InvalidInputException("maintenance", "сначала завершите все партии машины");
     }

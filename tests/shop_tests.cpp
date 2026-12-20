@@ -43,6 +43,8 @@ void ShopTests::manages_people_equipment_and_stock() {
     QVERIFY(!shop.employee_removal_block(fixture.admin, fixture.admin).empty());
 
     const Id employee = shop.add_employee(test_employee("reception", EmployeeRole::Receptionist), fixture.admin);
+    const Id machine = fixture.add_machine();
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.service_machine(machine, employee, kOrderTime));
     QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.require_permission(employee, Permission::ManageStock));
     QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.register_client("Анна", "123", 0.0, fixture.admin));
     const Id client = fixture.add_client();
@@ -65,9 +67,10 @@ void ShopTests::manages_people_equipment_and_stock() {
     modified.set_role(EmployeeRole::Operator);
     shop.update_employee(modified, fixture.admin);
     shop.require_permission(employee, Permission::BuildPlan);
+    shop.require_permission(employee, Permission::ServiceMachines);
+    QVERIFY_THROWS_EXCEPTION(InvalidInputException, shop.require_permission(employee, Permission::ManageStaff));
     shop.remove_employee(employee, fixture.admin);
 
-    const Id machine = fixture.add_machine();
     Machine upgraded = shop.machines().get(machine);
     upgraded.set_maintenance_interval(kMaintenanceInterval + kOverdueDelay);
     shop.update_machine(upgraded, fixture.admin);

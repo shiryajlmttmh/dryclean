@@ -29,7 +29,8 @@ enum class Permission {
     BuildPlan,
     ConfirmPlan,
     ManageStock,
-    ManageStaff
+    ManageStaff,
+    ServiceMachines
 };
 
 std::string to_string(ServiceType v);

@@ -115,6 +115,7 @@ private slots:
     void shows_only_the_selected_clients_orders();
     void displays_the_machine_calendar_and_issues_a_completed_order();
     void manages_stock_staff_and_equipment_from_the_tabs();
+    void operator_can_service_a_machine();
     void activates_focused_buttons_with_enter();
     void sorts_and_copies_table_cells();
 };
@@ -674,6 +675,22 @@ void WidgetTests::manages_stock_staff_and_equipment_from_the_tabs() {
     answer_message(QMessageBox::Yes);
     QVERIFY(click(*equipment, QStringLiteral("Удалить запись №%1").arg(machine)));
     QVERIFY(fixture.shop.machines().empty());
+}
+
+void WidgetTests::operator_can_service_a_machine() {
+    ShopFixture fixture;
+    const Id machine = fixture.add_machine();
+    const Id worker = fixture.shop.add_employee(test_employee("operator", EmployeeRole::Operator), fixture.admin);
+    MainWindow window(fixture.shop, worker);
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    auto* equipment = find_tab(*tabs, QStringLiteral("Оборудование"));
+    QVERIFY(equipment);
+    answer_message(QMessageBox::Yes);
+    QVERIFY(click(*equipment, QStringLiteral("Выполнить ТО")));
+    const auto& history = fixture.shop.machines().get(machine).maintenance_history();
+    QCOMPARE(history.size(), std::size_t{1});
+    QCOMPARE(history.front().employee_id(), worker);
 }
 
 void WidgetTests::activates_focused_buttons_with_enter() {

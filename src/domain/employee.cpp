@@ -54,11 +54,11 @@ std::set<Permission> Employee::permissions_for(EmployeeRole role) {
             return {Permission::ManageClients, Permission::AcceptOrders, Permission::IssueOrders};
         case EmployeeRole::Operator:
             return {Permission::ChangeStatus, Permission::BuildPlan, Permission::ConfirmPlan,
-                    Permission::ManageStock};
+                    Permission::ManageStock, Permission::ServiceMachines};
         case EmployeeRole::Administrator:
             return {Permission::ManageClients, Permission::AcceptOrders, Permission::IssueOrders,
                     Permission::ChangeStatus,  Permission::BuildPlan,    Permission::ConfirmPlan,
-                    Permission::ManageStock,   Permission::ManageStaff};
+                    Permission::ManageStock,   Permission::ManageStaff,  Permission::ServiceMachines};
     }
     throw InvalidInputException("role", "неизвестная роль сотрудника");
 }
