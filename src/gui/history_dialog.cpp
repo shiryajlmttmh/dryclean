@@ -4,6 +4,7 @@
 #include <QDialogButtonBox>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -28,13 +29,23 @@ struct HistoryEntry {
     double amount = 0.0;
 };
 
+void exec_history(QDialog& dialog, TableWidget* table) {
+    table->finish_rows();
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->addWidget(table);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("Закрыть"));
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.exec();
+}
+
 void show_history(QWidget* parent, const DryCleaningShop& shop, const QString& title,
                   const std::vector<HistoryEntry>& entries, const QString& action_header,
                   const QString& unit = {}) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
     dialog.resize(unit.isEmpty() ? kHistoryWidth : kStockHistoryWidth, kHistoryHeight);
-    auto* layout = new QVBoxLayout(&dialog);
     QStringList headers{QStringLiteral("Дата и время"), action_header, QStringLiteral("Сотрудник")};
     if (!unit.isEmpty()) headers << QStringLiteral("Количество, %1").arg(unit);
     auto* table = new TableWidget(headers, &dialog);
@@ -54,13 +65,7 @@ void show_history(QWidget* parent, const DryCleaningShop& shop, const QString& t
         }
         ++row;
     }
-    table->finish_rows();
-    layout->addWidget(table);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-    buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("Закрыть"));
-    layout->addWidget(buttons);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.exec();
+    exec_history(dialog, table);
 }
 
 QString stock_action(const StockRecord& record) {
@@ -68,6 +73,34 @@ QString stock_action(const StockRecord& record) {
     return record.change() > 0.0 ? QStringLiteral("Пополнение") : QStringLiteral("Ручное списание");
 }
 
+}
+
+void show_client_history(QWidget* parent, const DryCleaningShop& shop, Id id) {
+    enum Column { Number, Created, Status, Items, Cost };
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QStringLiteral("История заказов: %1").arg(qt_convert::text(shop.clients().get(id).name())));
+    dialog.resize(kHistoryWidth, kHistoryHeight);
+    auto* table = new TableWidget({QStringLiteral("№ заказа"), QStringLiteral("Дата приёма"),
+                                   QStringLiteral("Статус"), QStringLiteral("Изделий"),
+                                   QStringLiteral("Стоимость")}, &dialog);
+    table->set_empty_text(QStringLiteral("У клиента пока нет заказов."));
+    auto orders = shop.client_orders(id);
+    std::sort(orders.begin(), orders.end(), [](const Order& left, const Order& right) {
+        if (left.created_at() == right.created_at()) return left.id() > right.id();
+        return left.created_at() > right.created_at();
+    });
+    table->reset_rows(static_cast<int>(orders.size()));
+    int row = 0;
+    for (const auto& order : orders) {
+        set_cell(table, row, Number, order.id());
+        set_time_cell(table, row, Created, order.created_at());
+        set_cell(table, row, Status, qt_convert::text(display_name(order.status())));
+        set_cell(table, row, Items, order.item_ids().size());
+        set_sortable_cell(table, row, Cost, qt_convert::text(format_money(order.total_cost())),
+                          order.total_cost(), true);
+        ++row;
+    }
+    exec_history(dialog, table);
 }
 
 void show_order_events(QWidget* parent, const DryCleaningShop& shop, Id id) {

@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QStyle>
 #include <QTimer>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -263,6 +264,10 @@ void MainWindow::refresh_clients() {
                 ? QStringLiteral("У клиента есть заказы") : permission_reason;
             add_remove_action(actions, QStringLiteral("Удалить клиента №%1").arg(client_id),
                               [this, client_id] { remove_client(client_id); }, removal_reason);
+            add_row_icon_action(actions, style()->standardIcon(QStyle::SP_FileDialogDetailedView),
+                                QStringLiteral("История заказов"), [this, client_id] {
+                                    show_client_history(this, shop_, client_id);
+                                });
             ++row;
         }
         clients_table_->set_empty_text(!client_search_->text().trimmed().isEmpty()

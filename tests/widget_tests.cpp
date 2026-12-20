@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QGraphicsView>
@@ -109,6 +110,7 @@ private slots:
     void accepts_an_order_through_the_dialog();
     void refreshes_tabs_and_confirms_a_plan();
     void manages_customers_from_the_main_window();
+    void shows_only_the_selected_clients_orders();
     void displays_the_machine_calendar_and_issues_a_completed_order();
     void manages_stock_staff_and_equipment_from_the_tabs();
     void activates_focused_buttons_with_enter();
@@ -243,6 +245,10 @@ void WidgetTests::accepts_an_order_through_the_dialog() {
     OrderDialog dialog(fixture.shop, fixture.admin);
     auto* client_choice = dialog.findChild<QComboBox*>();
     QVERIFY(client_choice);
+    QCOMPARE(client_choice->currentIndex(), -1);
+    QVERIFY(client_choice->currentText().isEmpty());
+    client_choice->completer()->setCompletionPrefix(QStringLiteral("123"));
+    QCOMPARE(client_choice->completer()->completionCount(), 1);
     client_choice->setCurrentIndex(client_choice->findData(QVariant::fromValue(client)));
     const auto fill_item = [](ItemDialog& item) {
         auto* pages = item.findChild<QStackedWidget*>();
@@ -347,6 +353,12 @@ void WidgetTests::manages_customers_from_the_main_window() {
     QVERIFY(click(*clients, QStringLiteral("Добавить")));
     QCOMPARE(fixture.shop.clients().size(), std::size_t{1});
     const Id id = fixture.shop.clients().begin()->id();
+    handle_dialog<QDialog>([](QDialog& dialog) {
+        auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 0);
+    });
+    QVERIFY(click(*clients, QStringLiteral("История заказов")));
     handle_dialog<ClientDialog>([](ClientDialog& dialog) {
         auto* field = dialog.findChild<QLineEdit*>();
         QVERIFY(field);
@@ -367,6 +379,32 @@ void WidgetTests::manages_customers_from_the_main_window() {
     answer_message(QMessageBox::Save);
     QVERIFY(window.close());
     QVERIFY(!fixture.shop.is_dirty());
+}
+
+void WidgetTests::shows_only_the_selected_clients_orders() {
+    ShopFixture fixture;
+    const auto client = fixture.add_client();
+    const auto other = fixture.shop.register_client("Иван", "+375291234568", kTestDiscount, fixture.admin);
+    const auto now = qt_convert::now();
+    const auto older = fixture.shop.accept_order({client, {test_item()}, false}, fixture.admin, add_hours(now, -1));
+    fixture.shop.accept_order({other, {test_item()}, false}, fixture.admin, now);
+    const auto id = fixture.shop.accept_order({client, {test_item()}, false}, fixture.admin, now);
+    MainWindow window(fixture.shop, fixture.admin);
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    auto* clients = find_tab(*tabs, QStringLiteral("Клиенты"));
+    QVERIFY(clients);
+    auto* search = clients->findChild<QLineEdit*>();
+    QVERIFY(search);
+    search->setText(QStringLiteral("Анна"));
+    handle_dialog<QDialog>([id, older](QDialog& dialog) {
+        auto* table = dialog.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 2);
+        QCOMPARE(table->item(0, 0)->text(), QString::number(id));
+        QCOMPARE(table->item(1, 0)->text(), QString::number(older));
+    });
+    QVERIFY(click(*clients, QStringLiteral("История заказов")));
 }
 
 void WidgetTests::displays_the_machine_calendar_and_issues_a_completed_order() {

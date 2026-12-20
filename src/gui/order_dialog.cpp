@@ -3,7 +3,6 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
-#include <QLineEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -77,10 +76,10 @@ void OrderDialog::build_header(QFormLayout* form) {
     }
 
     client_box_->setEditable(true);
+    client_box_->setCurrentIndex(-1);
     client_box_->setInsertPolicy(QComboBox::NoInsert);
-    client_box_->lineEdit()->setPlaceholderText(QStringLiteral("Начните вводить имя клиента"));
     client_box_->completer()->setCaseSensitivity(Qt::CaseInsensitive);
-    client_box_->completer()->setFilterMode(Qt::MatchStartsWith);
+    client_box_->completer()->setFilterMode(Qt::MatchContains);
     client_box_->completer()->setCompletionMode(QCompleter::PopupCompletion);
 
     urgent_box_ = new QCheckBox(QStringLiteral("Срочный заказ"), this);
@@ -130,7 +129,7 @@ std::optional<OrderQuote> OrderDialog::make_quote(QString& unavailable) const {
     } else if (client_box_->count() == 0) {
         unavailable = QStringLiteral("Добавьте клиента на вкладке «Клиенты», затем откройте приём заказа снова.");
     } else if (selected_client() == 0) {
-        unavailable = QStringLiteral("Выберите клиента из списка по имени.");
+        unavailable = QStringLiteral("Выберите клиента по имени или телефону.");
     } else if (items_.empty()) {
         unavailable = QStringLiteral("Добавьте хотя бы одно изделие, чтобы принять заказ.");
     }
